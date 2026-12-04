@@ -3,26 +3,30 @@
     {
       "account_id": "user_chen",
       "owner": "小陳",
+      "account_no": "999-0012-345678",
       "balance": 48000,
       "opened_days_ago": 900,
       "transfer_median_90d": 12000,
       "designated_accounts": [
         {
           "account_id": "landlord_001",
-          "added_days_ago": 400
+          "added_days_ago": 400,
+          "nickname": "房東 林先生"
         }
       ]
     },
     {
       "account_id": "user_wang",
       "owner": "王阿姨",
+      "account_no": "999-0027-881203",
       "balance": 158000,
       "opened_days_ago": 1500,
       "transfer_median_90d": 3000,
       "designated_accounts": [
         {
           "account_id": "mentor_acc",
-          "added_days_ago": 3
+          "added_days_ago": 3,
+          "nickname": "投資老師"
         }
       ]
     }
@@ -32,25 +36,92 @@
       "account_id": "landlord_001",
       "opened_days_ago": 420,
       "distinct_senders_24h": 1,
-      "is_watchlisted": false
+      "is_watchlisted": false,
+      "declared_profile": "上班族",
+      "declared_monthly_income": 60000,
+      "inflow_24h": 15000,
+      "outflow_24h": 0,
+      "avg_hold_minutes": null,
+      "first_time_sender_ratio": 0.0,
+      "atm_withdrawals_24h": 0
     },
     {
       "account_id": "mentor_acc",
       "opened_days_ago": 20,
       "distinct_senders_24h": 2,
-      "is_watchlisted": false
+      "is_watchlisted": false,
+      "declared_profile": "學生",
+      "declared_monthly_income": 18000,
+      "inflow_24h": 310000,
+      "outflow_24h": 302000,
+      "avg_hold_minutes": 12,
+      "first_time_sender_ratio": 1.0,
+      "atm_withdrawals_24h": 6
     },
     {
       "account_id": "seller_777",
       "opened_days_ago": 180,
       "distinct_senders_24h": 14,
-      "is_watchlisted": false
+      "is_watchlisted": false,
+      "declared_profile": "個人賣家",
+      "declared_monthly_income": 25000,
+      "inflow_24h": 42000,
+      "outflow_24h": 39000,
+      "avg_hold_minutes": 95,
+      "first_time_sender_ratio": 1.0,
+      "atm_withdrawals_24h": 2
     },
     {
       "account_id": "scam_landlord",
       "opened_days_ago": 9,
       "distinct_senders_24h": 6,
-      "is_watchlisted": true
+      "is_watchlisted": true,
+      "declared_profile": "無業",
+      "declared_monthly_income": 0,
+      "inflow_24h": 48000,
+      "outflow_24h": 47000,
+      "avg_hold_minutes": 20,
+      "first_time_sender_ratio": 1.0,
+      "atm_withdrawals_24h": 3
+    },
+    {
+      "account_id": "acct_0381",
+      "opened_days_ago": 15,
+      "distinct_senders_24h": 23,
+      "is_watchlisted": false,
+      "declared_profile": "學生",
+      "declared_monthly_income": 15000,
+      "inflow_24h": 486000,
+      "outflow_24h": 480000,
+      "avg_hold_minutes": 8,
+      "first_time_sender_ratio": 0.96,
+      "atm_withdrawals_24h": 9
+    },
+    {
+      "account_id": "shop_0912",
+      "opened_days_ago": 2100,
+      "distinct_senders_24h": 38,
+      "is_watchlisted": false,
+      "declared_profile": "早餐店",
+      "declared_monthly_income": 120000,
+      "inflow_24h": 9500,
+      "outflow_24h": 0,
+      "avg_hold_minutes": null,
+      "first_time_sender_ratio": 0.18,
+      "atm_withdrawals_24h": 0
+    },
+    {
+      "account_id": "acct_2207",
+      "opened_days_ago": 25,
+      "distinct_senders_24h": 1,
+      "is_watchlisted": false,
+      "declared_profile": "上班族",
+      "declared_monthly_income": 32000,
+      "inflow_24h": 32000,
+      "outflow_24h": 3000,
+      "avg_hold_minutes": null,
+      "first_time_sender_ratio": 1.0,
+      "atm_withdrawals_24h": 1
     }
   ]
 }

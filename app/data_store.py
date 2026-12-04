@@ -51,6 +51,10 @@ class DataStore:
             w["account_id"] for w in watchlist_doc.get("accounts", [])
         }
 
+    def payee_profiles(self) -> list[dict]:
+        """所有收款帳戶（含收款端金流欄位），供後台人頭帳戶偵測使用。"""
+        return list(self.payees.values())
+
     def get_account(self, user_id: str) -> dict:
         acc = self.accounts.get(user_id)
         if acc is None:

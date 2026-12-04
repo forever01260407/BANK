@@ -8,54 +8,87 @@
 </head>
 <body>
   <header class="top-bar">
-    <h1>示範銀行 ・ 轉帳前詐騙守門員</h1>
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+      </span>
+      <div>
+        <h1>示範銀行 ・ 轉帳前詐騙守門員</h1>
+        <div class="brand-sub">把臨櫃關懷提問搬進手機銀行</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="hdr-toggle" data-panel-toggle="control" aria-pressed="false" aria-controls="control-bar" title="展開或收起 Demo 控制列">
+        <i class="ic" data-icon="sliders"></i><span>Demo 控制列</span><span class="hdr-dot" aria-hidden="true"></span>
+      </button>
+      <button class="hdr-toggle" data-panel-toggle="backoffice" aria-pressed="false" aria-controls="back-office" title="展開或收起銀行後台面板">
+        <i class="ic" data-icon="chart"></i><span>銀行後台</span><span class="hdr-dot" aria-hidden="true"></span>
+      </button>
+      <span class="top-tag">Demo ・ 全部為合成資料</span>
+    </div>
   </header>
 
   <main class="layout">
     <!-- Demo 控制列 -->
-    <section class="control-bar" id="control-bar">
-      <h2>Demo 控制列</h2>
+    <section class="control-bar is-collapsed" id="control-bar">
+      <div class="cb-head">
+        <h2>Demo 控制列</h2>
+        <span class="cb-badge">簡報者用</span>
+        <button class="panel-close" data-panel-toggle="control" aria-label="收起 Demo 控制列" title="收起"><i class="ic" data-icon="close"></i></button>
+      </div>
+
       <div class="control-group">
-        <span class="label">情境</span>
+        <span class="cb-label">情境</span>
         <div class="btn-row">
-          <button class="scn-btn" data-scenario="A">情境 A</button>
-          <button class="scn-btn" data-scenario="B">情境 B</button>
-          <button class="scn-btn" data-scenario="C">情境 C</button>
-          <button class="scn-btn" data-scenario="D">情境 D</button>
+          <button class="scn-btn" data-scenario="A" title="預期結果：低風險，直接放行"><span class="scn-top"><span class="scn-name">情境 A</span><span class="scn-level lv-low">低</span></span><span class="scn-sub">小陳・房租</span></button>
+          <button class="scn-btn" data-scenario="B" title="預期結果：高風險，一分鐘對話"><span class="scn-top"><span class="scn-name">情境 B</span><span class="scn-level lv-high">高</span></span><span class="scn-sub">王阿姨・投資</span></button>
+          <button class="scn-btn" data-scenario="C" title="預期結果：中風險，提示卡"><span class="scn-top"><span class="scn-name">情境 C</span><span class="scn-level lv-medium">中</span></span><span class="scn-sub">小陳・網拍</span></button>
+          <button class="scn-btn" data-scenario="D" title="預期結果：警示帳戶，直接擋下"><span class="scn-top"><span class="scn-name">情境 D</span><span class="scn-level lv-block">擋</span></span><span class="scn-sub">小陳・租屋</span></button>
         </div>
       </div>
 
-      <div class="control-group">
-        <label class="switch-row">
-          <input type="checkbox" id="call-toggle" />
-          <span>模擬：通話中</span>
-        </label>
-      </div>
-
-      <div class="control-group">
-        <span class="label">建議回覆（只填入對話框，按送出才送）</span>
+      <!-- 一分鐘對話進行中才出現 -->
+      <div class="cb-card hidden" id="cb-conv">
+        <div class="cb-card-head"><i class="ic" data-icon="chat"></i>對話輔助</div>
+        <p class="cb-hint">點一下只會填入手機的輸入框，要在手機按「送出」才會送出。</p>
+        <span class="cb-label">建議回覆</span>
         <div class="suggest-list">
           <button class="sug-btn" data-suggest="是投資群組的老師說要先繳保證金才能出金。">是投資群組的老師說要先繳保證金才能出金。</button>
           <button class="sug-btn" data-suggest="老師說這件事先不要跟家人講。">老師說這件事先不要跟家人講。</button>
         </div>
-      </div>
-
-      <div class="control-group">
-        <span class="label">「老師」傳的訊息（只填入貼上框，按送出才送）</span>
+        <span class="cb-label">「老師」傳的訊息（填入貼上框）</span>
         <div class="suggest-list">
-          <button class="sug-btn paste-sug-btn" data-paste="王姐您好，保證金今晚 12 點前匯入才能出金喔，有問題加我 LINE：fake_mentor_888">「老師」：王姐您好，保證金今晚 12 點前匯入才能出金喔，有問題加我 LINE：fake_mentor_888</button>
+          <button class="sug-btn paste-sug-btn" data-paste="王姐您好，保證金今晚 12 點前匯入才能出金喔，有問題加我 LINE：fake_mentor_888">王姐您好，保證金今晚 12 點前匯入才能出金喔，有問題加我 LINE：fake_mentor_888</button>
         </div>
       </div>
 
-      <div class="control-group">
-        <span class="label">延後之後</span>
+      <!-- 有延後中的轉帳才出現 -->
+      <div class="cb-card hidden" id="cb-delay">
+        <div class="cb-card-head"><i class="ic" data-icon="clock"></i>延後之後</div>
         <button class="primary ff-btn" id="btn-ff" disabled>快轉 24 小時</button>
+        <p class="cb-hint">模擬一天後再問使用者。連按兩次＝48 小時沒有回應，自動取消。</p>
       </div>
 
+      <!-- 使用者轉接專員、等待專員回報時出現 -->
+      <div class="cb-card hidden" id="cb-handoff">
+        <div class="cb-card-head"><i class="ic" data-icon="phone"></i>專員轉接中</div>
+        <p class="cb-hint">到「銀行後台」以專員身分回報結果：確認是詐騙、確認沒有問題，或未接通。</p>
+        <button class="secondary" id="cb-open-bo">打開銀行後台</button>
+      </div>
+
+      <p class="cb-idle" id="cb-idle">對話中會出現建議回覆；延後轉帳後會出現「快轉 24 小時」。</p>
+
       <div class="control-group">
-        <div class="meta">目前使用者：<strong id="cur-user">—</strong></div>
-        <div class="meta">模擬時間：<strong id="cur-time">—</strong></div>
-        <div class="meta" id="llm-backend">—</div>
+        <span class="cb-label">模擬狀態</span>
+        <div class="cb-status">
+          <div class="cb-row"><span>使用者</span><strong id="cur-user">—</strong></div>
+          <div class="cb-row"><span>模擬時間</span><strong id="cur-time">—</strong></div>
+          <label class="cb-row switch-row">
+            <span>模擬：通話中</span>
+            <input type="checkbox" id="call-toggle" />
+          </label>
+          <div class="cb-row"><span>對話模型</span><strong id="llm-backend">—</strong></div>
+        </div>
       </div>
     </section>
 
@@ -63,58 +96,310 @@
     <section class="phone-wrap">
       <div class="phone">
         <div class="phone-notch"></div>
+        <div class="phone-inner">
         <div class="phone-status"><span>示範銀行</span><span id="phone-clock">--:--</span></div>
         <div class="phone-screen" id="phone-screen">
-          <!-- 轉帳表單 -->
-          <div class="screen" id="screen-transfer_form">
-            <div class="app-head">示範銀行 轉帳</div>
-            <label class="field">收款帳號
-              <input type="text" id="f-to" />
-            </label>
+
+          <!-- ===== 行動銀行 App 頁面（按下「確認轉帳」之前可以自由瀏覽）===== -->
+
+          <!-- 首頁 -->
+          <div class="app-page hidden" id="page-home">
+            <div class="home-top">
+              <div>
+                <div class="home-greet" id="home-greet">你好</div>
+                <div class="home-bank">示範銀行 行動銀行</div>
+              </div>
+              <button class="icon-btn" data-tab-nav="notices" aria-label="通知"><i class="ic" data-icon="bell"></i><span class="dot hidden" id="home-bell-dot"></span></button>
+            </div>
+            <div class="balance-card">
+              <div class="bc-row"><span>臺幣活期存款</span><span id="home-account-no">—</span></div>
+              <div class="bc-label">可用餘額</div>
+              <div class="bc-amount"><span id="home-balance">—</span><button class="bc-eye" id="toggle-balance" aria-label="顯示或隱藏餘額"><i class="ic" data-icon="eye"></i></button></div>
+              <div class="bc-actions">
+                <button data-nav="transfer"><i class="ic" data-icon="transfer"></i>轉帳</button>
+                <button data-nav="accounts"><i class="ic" data-icon="list"></i>明細</button>
+              </div>
+            </div>
+            <button class="delay-banner hidden" id="home-delay-banner"></button>
+            <div class="quick-grid">
+              <button class="quick" data-nav="transfer"><i class="ic" data-icon="transfer"></i><span>轉帳</span></button>
+              <button class="quick" data-nav="accounts"><i class="ic" data-icon="wallet"></i><span>帳戶總覽</span></button>
+              <button class="quick" data-toast><i class="ic" data-icon="receipt"></i><span>繳費</span></button>
+              <button class="quick" data-toast><i class="ic" data-icon="card"></i><span>信用卡</span></button>
+              <button class="quick" data-toast><i class="ic" data-icon="globe"></i><span>外匯</span></button>
+              <button class="quick" data-toast><i class="ic" data-icon="clock"></i><span>定存</span></button>
+              <button class="quick" data-nav="security"><i class="ic" data-icon="shield"></i><span>安全中心</span></button>
+              <button class="quick" data-nav="more"><i class="ic" data-icon="grid"></i><span>更多</span></button>
+            </div>
+            <button class="tip-card" data-nav="guard">
+              <i class="ic" data-icon="shield"></i>
+              <span class="tip-text"><strong>轉帳前守門員已開啟</strong><span>高風險的轉帳會先暫停，陪你確認一分鐘。</span></span>
+              <i class="ic mi-chev" data-icon="chevron"></i>
+            </button>
+            <div class="list-head"><span>最近交易</span><button class="link-btn" data-nav="accounts">全部</button></div>
+            <div class="tx-list" id="home-recent"></div>
+          </div>
+
+          <!-- 轉帳（分頁） -->
+          <div class="app-page hidden" id="page-transfer_menu">
+            <div class="page-title">轉帳</div>
+            <div class="menu-group">
+              <button class="menu-item" data-nav="transfer"><i class="ic" data-icon="transfer"></i><span class="mi-text">臺幣轉帳<small>約定帳戶、非約定帳戶</small></span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-nav="payees"><i class="ic" data-icon="star"></i><span class="mi-text">約定帳戶與常用收款人</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-nav="accounts"><i class="ic" data-icon="list"></i><span class="mi-text">轉帳紀錄</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-toast><i class="ic" data-icon="calendar"></i><span class="mi-text">預約轉帳</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+            </div>
+            <div class="menu-section">轉帳安全</div>
+            <div class="menu-group">
+              <button class="menu-item" data-nav="guard"><i class="ic" data-icon="shield"></i><span class="mi-text">轉帳前守門員<small>已開啟</small></span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-nav="limits"><i class="ic" data-icon="gauge"></i><span class="mi-text">轉帳限額</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+            </div>
+          </div>
+
+          <!-- 臺幣轉帳表單 -->
+          <div class="app-page hidden" id="screen-transfer_form">
+            <div class="sub-head"><button class="back-btn" data-back aria-label="返回"><i class="ic" data-icon="back"></i></button><span>臺幣轉帳</span></div>
+            <div class="from-card">
+              <span class="fc-label">轉出帳戶</span>
+              <span class="fc-no" id="tf-from">—</span>
+              <span class="fc-bal" id="tf-balance">—</span>
+            </div>
+            <div class="field">轉入銀行
+              <div class="fake-select">999 示範銀行</div>
+            </div>
+            <div class="field">收款帳號
+              <div class="input-with-btn">
+                <input type="text" id="f-to" autocomplete="off" />
+                <button type="button" class="pick-btn" data-nav="payees">選擇</button>
+              </div>
+              <span class="payee-hint" id="tf-payee-hint"></span>
+            </div>
             <label class="field">金額（元）
-              <input type="number" id="f-amount" min="1" />
+              <input type="number" id="f-amount" min="1" inputmode="numeric" />
             </label>
-            <label class="field">用途
+            <label class="field">用途／附言
               <input type="text" id="f-purpose" />
             </label>
             <button class="primary" id="btn-confirm">確認轉帳</button>
+            <div class="form-note">按下「確認轉帳」後，守門員會先檢查這筆轉帳，沒問題才送出。</div>
           </div>
 
+          <!-- 選擇收款帳戶 -->
+          <div class="app-page hidden" id="page-payees">
+            <div class="sub-head"><button class="back-btn" data-back aria-label="返回"><i class="ic" data-icon="back"></i></button><span>約定帳戶與常用收款人</span></div>
+            <div class="menu-section">約定帳戶</div>
+            <div class="menu-group" id="payee-designated"></div>
+            <div class="menu-section">常用收款人</div>
+            <div class="menu-group" id="payee-frequent"></div>
+            <div class="form-note">非約定帳戶請在轉帳畫面直接輸入帳號。</div>
+          </div>
+
+          <!-- 帳戶總覽 -->
+          <div class="app-page hidden" id="page-accounts">
+            <div class="sub-head"><button class="back-btn" data-back aria-label="返回"><i class="ic" data-icon="back"></i></button><span>帳戶總覽</span></div>
+            <div class="balance-card compact">
+              <div class="bc-row"><span>臺幣活期存款</span><span id="acc-account-no">—</span></div>
+              <div class="bc-label">可用餘額</div>
+              <div class="bc-amount"><span id="acc-balance">—</span></div>
+            </div>
+            <div class="list-head"><span>交易明細</span></div>
+            <div class="tx-list" id="acc-tx"></div>
+          </div>
+
+          <!-- 更多服務（第 2 層） -->
+          <div class="app-page hidden" id="page-more">
+            <div class="sub-head"><button class="back-btn" data-back aria-label="返回"><i class="ic" data-icon="back"></i></button><span>更多服務</span></div>
+            <div class="menu-section">帳戶服務</div>
+            <div class="menu-group">
+              <button class="menu-item" data-nav="accounts"><i class="ic" data-icon="wallet"></i><span class="mi-text">帳戶總覽</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-toast><i class="ic" data-icon="receipt"></i><span class="mi-text">存款證明</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-toast><i class="ic" data-icon="lock"></i><span class="mi-text">掛失服務</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+            </div>
+            <div class="menu-section">轉帳服務</div>
+            <div class="menu-group">
+              <button class="menu-item" data-nav="transfer"><i class="ic" data-icon="transfer"></i><span class="mi-text">臺幣轉帳</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-nav="payees"><i class="ic" data-icon="star"></i><span class="mi-text">約定帳戶管理</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-nav="limits"><i class="ic" data-icon="gauge"></i><span class="mi-text">轉帳限額</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+            </div>
+            <div class="menu-section">安全與客服</div>
+            <div class="menu-group">
+              <button class="menu-item" data-nav="security"><i class="ic" data-icon="shield"></i><span class="mi-text">安全中心</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-toast><i class="ic" data-icon="phone"></i><span class="mi-text">客服中心</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+            </div>
+          </div>
+
+          <!-- 安全中心（第 3 層） -->
+          <div class="app-page hidden" id="page-security">
+            <div class="sub-head"><button class="back-btn" data-back aria-label="返回"><i class="ic" data-icon="back"></i></button><span>安全中心</span></div>
+            <div class="menu-group">
+              <button class="menu-item" data-nav="guard"><i class="ic" data-icon="shield"></i><span class="mi-text">轉帳前守門員<small>已開啟</small></span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-nav="limits"><i class="ic" data-icon="gauge"></i><span class="mi-text">轉帳限額</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-toast><i class="ic" data-icon="device"></i><span class="mi-text">裝置綁定</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-toast><i class="ic" data-icon="lock"></i><span class="mi-text">變更密碼</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+            </div>
+            <div class="safety-note">銀行不會打電話要你轉帳、操作 ATM 或提供密碼。有疑問請撥 165 反詐騙諮詢專線。</div>
+          </div>
+
+          <!-- 轉帳前守門員說明（第 4 層） -->
+          <div class="app-page hidden" id="page-guard">
+            <div class="sub-head"><button class="back-btn" data-back aria-label="返回"><i class="ic" data-icon="back"></i></button><span>轉帳前守門員</span></div>
+            <div class="guard-hero">
+              <span class="guard-icon"><i class="ic" data-icon="shield"></i></span>
+              <strong>已開啟</strong>
+              <span>每一筆轉帳送出前，都會先檢查一次。</span>
+            </div>
+            <div class="guard-levels">
+              <div class="gl"><span class="level-badge level-LOW">低風險</span><span>直接送出，你不會感覺到。</span></div>
+              <div class="gl"><span class="level-badge level-MEDIUM">中風險</span><span>告訴你收款帳戶哪裡異常，由你決定。</span></div>
+              <div class="gl"><span class="level-badge level-HIGH">高風險</span><span>先暫停，陪你確認一分鐘；隨時可以取消、延後 24 小時或撥打 165。</span></div>
+              <div class="gl"><span class="level-badge level-BLOCK">警示帳戶</span><span>收款帳戶已被通報為警示帳戶，直接擋下。</span></div>
+            </div>
+            <div class="form-note">這是你的錢，決定權在你。銀行看不到你的 LINE，只有你自願貼上的訊息才會檢查。</div>
+          </div>
+
+          <!-- 轉帳限額（第 4 層） -->
+          <div class="app-page hidden" id="page-limits">
+            <div class="sub-head"><button class="back-btn" data-back aria-label="返回"><i class="ic" data-icon="back"></i></button><span>轉帳限額</span></div>
+            <div class="menu-section">約定帳戶</div>
+            <div class="menu-group">
+              <div class="limit-row"><span>單筆上限</span><strong>2,000,000 元</strong></div>
+              <div class="limit-row"><span>每日上限</span><strong>3,000,000 元</strong></div>
+            </div>
+            <div class="menu-section">非約定帳戶</div>
+            <div class="menu-group">
+              <div class="limit-row"><span>單筆上限</span><strong>50,000 元</strong></div>
+              <div class="limit-row"><span>每日上限</span><strong>100,000 元</strong></div>
+            </div>
+            <div class="form-note">示範用設定，不代表實際規定。</div>
+          </div>
+
+          <!-- 通知（分頁） -->
+          <div class="app-page hidden" id="page-notices">
+            <div class="page-title">通知</div>
+            <div class="notice-list" id="notice-list"></div>
+          </div>
+
+          <!-- 我的（分頁） -->
+          <div class="app-page hidden" id="page-me">
+            <div class="me-card">
+              <span class="avatar" id="me-avatar">—</span>
+              <span class="me-text"><strong id="me-name">—</strong><span>示範銀行 數位帳戶</span></span>
+            </div>
+            <div class="menu-group">
+              <button class="menu-item" data-nav="accounts"><i class="ic" data-icon="wallet"></i><span class="mi-text">帳戶總覽</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-nav="payees"><i class="ic" data-icon="star"></i><span class="mi-text">約定帳戶管理</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-nav="security"><i class="ic" data-icon="shield"></i><span class="mi-text">安全中心</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-nav="more"><i class="ic" data-icon="grid"></i><span class="mi-text">更多服務</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+            </div>
+            <div class="menu-group">
+              <button class="menu-item" data-toast><i class="ic" data-icon="bell"></i><span class="mi-text">通知設定</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+              <button class="menu-item" data-toast><i class="ic" data-icon="user"></i><span class="mi-text">登出</span><i class="ic mi-chev" data-icon="chevron"></i></button>
+            </div>
+          </div>
+
+          <!-- ===== 守門員畫面（按下「確認轉帳」之後，由後端狀態決定）===== -->
+
           <!-- 成功 -->
-          <div class="screen hidden" id="screen-success">
+          <div class="screen hidden center" id="screen-success">
             <div class="big-icon ok">✓</div>
             <div class="screen-title">轉帳成功</div>
             <div class="screen-sub" id="success-sub"></div>
+            <button class="secondary" data-nav-home>完成</button>
           </div>
 
           <!-- 中風險提示卡 -->
-          <div class="screen hidden" id="screen-medium_card">
+          <div class="screen hidden center" id="screen-medium_card">
             <div class="card warn">
               <div class="card-title">收款帳戶異常</div>
               <ul class="reasons" id="medium-reasons"></ul>
-              <button class="primary" data-action="取消轉帳">取消轉帳</button>
-              <button class="secondary" data-action="仍要轉帳">仍要轉帳</button>
+              <div class="card-hint">不確定的話，回答 3 個問題，守門員會依你的回答重新評估。</div>
+              <button class="primary" data-recheck-start>幫我確認一下</button>
+              <div class="btn-pair">
+                <button class="secondary" data-action="取消轉帳">取消轉帳</button>
+                <button class="secondary" data-action="仍要轉帳">仍要轉帳</button>
+              </div>
               <a class="small-link" data-action="撥打165">撥打 165</a>
             </div>
           </div>
 
+          <!-- 中風險「幫我確認一下」：3 個問題 -->
+          <div class="screen hidden conv-screen" id="screen-recheck">
+            <div class="app-head app-head-row"><span>確認一下</span><span class="app-head-sub" id="recheck-progress"></span></div>
+            <div class="conv-note">這筆轉帳還沒有送出，回答完再決定。</div>
+            <div class="chat-log" id="recheck-log"></div>
+            <div class="typing hidden" id="recheck-typing">輸入中<span class="dots"><i></i><i></i><i></i></span></div>
+            <div class="quick-replies" id="recheck-quick"></div>
+            <div class="chat-input-row">
+              <input type="text" id="recheck-input" maxlength="500" placeholder="點上面的答案，或自己輸入" />
+              <button class="primary chat-send" id="recheck-send">送出</button>
+            </div>
+            <a class="small-link" data-action="取消轉帳">先取消這筆轉帳</a>
+          </div>
+
+          <!-- 重新評估的結果 -->
+          <div class="screen hidden center" id="screen-recheck_result">
+            <div class="big-icon" id="rr-icon">!</div>
+            <div class="screen-title" id="rr-title"></div>
+            <div class="rr-score" id="rr-score"></div>
+            <ul class="reasons rr-reasons" id="rr-reasons"></ul>
+            <div class="rr-actions" id="rr-actions"></div>
+          </div>
+
+          <!-- 轉接反詐專員（轉帳保留，不延後） -->
+          <div class="screen hidden center" id="screen-handoff">
+            <div class="big-icon call" id="ho-icon">☎</div>
+            <div class="screen-title" id="ho-title"></div>
+            <div class="screen-sub" id="ho-sub"></div>
+            <ul class="ho-lines" id="ho-lines"></ul>
+            <div class="rr-actions" id="ho-actions"></div>
+          </div>
+
           <!-- 已取消 -->
-          <div class="screen hidden" id="screen-cancelled">
+          <div class="screen hidden center" id="screen-cancelled">
             <div class="big-icon neutral">—</div>
             <div class="screen-title">已取消這筆轉帳</div>
             <div class="screen-sub">這筆錢沒有轉出。</div>
+            <button class="secondary" data-nav-home>完成</button>
           </div>
 
           <!-- 擋下 -->
-          <div class="screen hidden" id="screen-blocked">
-            <div class="big-icon stop">！</div>
-            <div class="screen-title">這筆轉帳已被擋下</div>
-            <div class="screen-sub">這個帳戶已被通報為警示帳戶。</div>
-            <button class="primary" data-action="撥打165">撥打 165</button>
+          <!-- 擋下是規定（警示帳戶暫停所有交易），沒有「仍要轉帳」；但不停在死路：說明、提醒下一步、通報 -->
+          <div class="screen hidden blk-screen" id="screen-blocked">
+            <div class="blk-hero">
+              <div class="big-icon stop">！</div>
+              <div class="screen-title">這筆轉帳已幫你擋下</div>
+              <div class="screen-sub" id="blk-sub">這筆錢沒有轉出，還在你的帳戶裡。</div>
+            </div>
+            <div class="blk-card">
+              <div class="blk-k">為什麼不能轉</div>
+              <div class="blk-main">這個帳戶已被通報為警示帳戶。</div>
+              <div class="blk-text" id="blk-why"></div>
+              <div class="blk-also" id="blk-also"></div>
+            </div>
+            <div class="blk-card blk-next">
+              <div class="blk-k">對方接下來可能會說</div>
+              <ul class="blk-quotes" id="blk-next"></ul>
+              <div class="blk-strong" id="blk-new-acct"></div>
+            </div>
+            <div class="blk-card">
+              <div class="blk-k" id="blk-checks-title">付款前，可以先這樣確認</div>
+              <ul class="ho-lines blk-checks" id="blk-checks"></ul>
+            </div>
+            <div class="blk-card blk-report" id="blk-report">
+              <div class="blk-k">通報這個收款人</div>
+              <div class="blk-text" id="blk-report-ask">對方是在哪裡跟你聯絡的？通報會交給反詐專員審查，幫其他人避開。</div>
+              <div class="quick-replies" id="blk-channels"></div>
+              <div class="blk-done hidden" id="blk-done"></div>
+            </div>
+            <div class="rr-actions">
+              <button class="primary" data-action="撥打165">撥打 165 問問看</button>
+              <div class="blk-foot" id="blk-paid"></div>
+              <a class="small-link" data-nav-home>回首頁</a>
+            </div>
           </div>
 
           <!-- 模擬撥號 -->
-          <div class="screen hidden" id="screen-dialing">
+          <div class="screen hidden center" id="screen-dialing">
             <div class="big-icon call">☎</div>
             <div class="screen-title">正在撥打 165 反詐騙諮詢專線</div>
             <button class="secondary" data-action="結束通話">結束通話</button>
@@ -127,29 +412,34 @@
             <div class="chat-log" id="chat-log"></div>
             <div class="typing hidden" id="chat-typing">輸入中<span class="dots"><i></i><i></i><i></i></span></div>
             <div class="chat-locked hidden" id="chat-locked">請從下方按鈕選擇</div>
+            <div class="quick-replies" id="chat-quick"></div>
             <div class="chat-input-row">
               <input type="text" id="chat-input" maxlength="500" placeholder="輸入你的回覆" />
               <button class="primary chat-send" id="chat-send">送出</button>
             </div>
             <!-- 「貼上對方傳的訊息」入口（不計入對話輪次，每場最多 3 則） -->
-            <div class="paste-entry" id="paste-entry">
-              <div class="paste-label">貼上對方傳的訊息（銀行看不到你的 LINE，只有你貼上的才會檢查）</div>
-              <div class="chat-input-row">
-                <input type="text" id="paste-input" maxlength="1000" placeholder="貼上對方傳的訊息" />
-                <button class="secondary chat-send" id="paste-send">送出</button>
+            <div class="paste-entry collapsed" id="paste-entry">
+              <button class="paste-toggle" id="paste-toggle" type="button">＋ 貼上對方傳的訊息，幫你檢查</button>
+              <div class="paste-body">
+                <div class="paste-label">貼上對方傳的訊息（銀行看不到你的 LINE，只有你貼上的才會檢查）</div>
+                <div class="chat-input-row">
+                  <input type="text" id="paste-input" maxlength="1000" placeholder="貼上對方傳的訊息" />
+                  <button class="secondary chat-send" id="paste-send">送出</button>
+                </div>
+                <div class="paste-limit hidden" id="paste-limit">已達貼上次數上限</div>
               </div>
-              <div class="paste-limit hidden" id="paste-limit">已達貼上次數上限</div>
             </div>
             <div class="conv-actions">
-              <button class="big-btn big-cancel" data-action="取消">取消</button>
-              <button class="big-btn" data-action="延後24小時">延後 24 小時</button>
-              <button class="big-btn" data-action="撥打165">撥打 165</button>
+              <button class="big-btn big-cancel" data-action="取消">取消轉帳</button>
+              <button class="big-btn big-agent" data-handoff>轉接專員確認</button>
+              <button class="mid-btn" data-action="延後24小時">延後 24 小時</button>
+              <button class="mid-btn" data-action="撥打165">撥打 165</button>
               <a class="small-link" data-action="我已確認，仍要轉帳">我已確認，仍要轉帳</a>
             </div>
           </div>
 
           <!-- 再確認 -->
-          <div class="screen hidden" id="screen-reconfirm">
+          <div class="screen hidden center" id="screen-reconfirm">
             <div class="big-icon neutral">？</div>
             <div class="screen-title">確定要送出這筆轉帳嗎？</div>
             <div class="screen-sub" id="reconfirm-sub"></div>
@@ -158,7 +448,7 @@
           </div>
 
           <!-- 延後中 -->
-          <div class="screen hidden" id="screen-delayed">
+          <div class="screen hidden center" id="screen-delayed">
             <div class="big-icon call">⏸</div>
             <div class="screen-title">這筆轉帳已延後 24 小時</div>
             <div class="screen-sub">轉帳暫停中，不會送出；這段時間你隨時可以取消。</div>
@@ -167,10 +457,11 @@
             <div class="screen-sub" id="delayed-deadline"></div>
             <button class="primary" data-delay-cancel id="delayed-cancel-btn">取消這筆轉帳</button>
             <button class="secondary" data-action="撥打165">撥打 165</button>
+            <a class="small-link" data-nav-home>回首頁</a>
           </div>
 
           <!-- 24 小時後確認：先問有沒有再要付其他費用 -->
-          <div class="screen hidden" id="screen-delay_check">
+          <div class="screen hidden center" id="screen-delay_check">
             <div class="big-icon neutral">？</div>
             <div class="screen-title">這段時間，對方有沒有再要你付其他費用？</div>
             <button class="primary" data-delay="有">有</button>
@@ -178,7 +469,7 @@
           </div>
 
           <!-- 答「有」 -->
-          <div class="screen hidden" id="screen-delay_yes">
+          <div class="screen hidden center" id="screen-delay_yes">
             <div class="big-icon stop">！</div>
             <div class="screen-title" id="delay-yes-title"></div>
             <div class="conv-note" id="delay-yes-body"></div>
@@ -187,7 +478,7 @@
           </div>
 
           <!-- 答「沒有」 -->
-          <div class="screen hidden" id="screen-delay_no">
+          <div class="screen hidden center" id="screen-delay_no">
             <div class="big-icon neutral">—</div>
             <div class="screen-title">這筆轉帳還在延後中</div>
             <div class="screen-sub">要取消，還是仍要轉帳？決定權在你。</div>
@@ -196,7 +487,7 @@
           </div>
 
           <!-- 答「沒有」→「仍要轉帳」後的再確認 -->
-          <div class="screen hidden" id="screen-delay_reconfirm">
+          <div class="screen hidden center" id="screen-delay_reconfirm">
             <div class="big-icon neutral">？</div>
             <div class="screen-title">確定要送出這筆轉帳嗎？</div>
             <div class="screen-sub" id="delay-reconfirm-sub"></div>
@@ -205,27 +496,52 @@
           </div>
 
           <!-- 48 小時自動取消 -->
-          <div class="screen hidden" id="screen-auto_cancelled">
+          <div class="screen hidden center" id="screen-auto_cancelled">
             <div class="big-icon neutral">—</div>
             <div class="screen-title">已自動取消這筆轉帳</div>
             <div class="screen-sub">延後 48 小時都沒有做最後決定，系統已自動取消，錢沒有轉出。</div>
+            <button class="secondary" data-nav-home>完成</button>
           </div>
 
           <!-- 專員關懷電話：App 內來電驗證 -->
-          <div class="screen hidden" id="screen-care_call">
+          <div class="screen hidden center" id="screen-care_call">
             <div class="big-icon call">☎</div>
             <div class="screen-title">示範銀行反詐專員正在來電，這通電話是真的</div>
             <div class="agent-note">銀行不會要你轉帳或提供密碼</div>
             <div class="screen-sub">通話結束後會回到原本的畫面。</div>
           </div>
         </div>
+
+        <!-- 底部分頁列（只在首頁、轉帳、通知、我的四個主頁出現） -->
+        <nav class="tabbar hidden" id="tabbar">
+          <button class="tab" data-tab-nav="home"><i class="ic" data-icon="home"></i><span>首頁</span></button>
+          <button class="tab" data-tab-nav="transfer_menu"><i class="ic" data-icon="transfer"></i><span>轉帳</span></button>
+          <button class="tab" data-tab-nav="notices"><i class="ic" data-icon="bell"></i><span>通知</span><span class="dot hidden" id="tab-bell-dot"></span></button>
+          <button class="tab" data-tab-nav="me"><i class="ic" data-icon="user"></i><span>我的</span></button>
+        </nav>
+        <div class="toast hidden" id="toast" role="status"></div>
+        </div>
       </div>
     </section>
 
     <!-- 銀行後台面板 -->
-    <section class="back-office" id="back-office">
-      <h2>示範銀行 銀行後台面板 <span class="bo-live">每秒更新</span></h2>
+    <section class="back-office is-collapsed" id="back-office">
+      <h2>示範銀行 銀行後台面板 <span class="bo-live">每秒更新</span><button class="panel-close" data-panel-toggle="backoffice" aria-label="收起銀行後台面板" title="收起"><i class="ic" data-icon="close"></i></button></h2>
 
+      <div class="bo-tabs" role="tablist">
+        <button class="bo-tab active" role="tab" aria-selected="true" data-tab="transfer">本筆轉帳</button>
+        <button class="bo-tab" role="tab" aria-selected="false" data-tab="kpi">營運 KPI</button>
+        <button class="bo-tab" role="tab" aria-selected="false" data-tab="mule">收款端監控 <span class="tab-count hidden" id="bo-mule-count"></span></button>
+      </div>
+
+      <div class="bo-pane" id="bo-pane-transfer" role="tabpanel">
+      <!-- 專員轉接：使用者在手機按「轉接專員確認」後出現；專員只能回報結果，不能送出轉帳 -->
+      <div class="bo-section bo-handoff hidden" id="bo-handoff">
+        <h3 class="bo-title">專員轉接 <span class="ho-status" id="bo-ho-status"></span></h3>
+        <div class="bo-ho-summary" id="bo-ho-summary"></div>
+        <div class="bo-ho-actions" id="bo-ho-actions"></div>
+        <div class="bo-note">轉帳保留中，沒有延後。專員確認沒有問題時，仍要使用者自己在手機按「確認送出」。</div>
+      </div>
       <!-- 評分 -->
       <div class="bo-section">
         <h3 class="bo-title">評分</h3>
@@ -233,6 +549,7 @@
           <div class="bo-score-big"><span id="bo-score">—</span><span class="bo-score-unit">分</span></div>
           <span id="bo-level" class="level-badge">—</span>
         </div>
+        <div class="bo-rescore hidden" id="bo-rescore"></div>
         <div class="bo-block">
           <div class="bo-label">命中規則</div>
           <ul id="bo-rules" class="rule-list"><li class="muted">—</li></ul>
@@ -240,6 +557,10 @@
         <div class="bo-block">
           <div class="bo-label">理由（<span id="bo-reason-count">0</span> 條，依重要性排序）</div>
           <ol id="bo-reasons" class="reasons"></ol>
+        </div>
+        <div class="bo-block">
+          <div class="bo-label">收款端檢查（人頭帳戶偵測，只供參考，不改變上面的等級）</div>
+          <div id="bo-payee-check" class="bo-payee-check">—</div>
         </div>
       </div>
 
@@ -287,6 +608,51 @@
       <div class="bo-section">
         <h3 class="bo-title">模型第二意見（LightGBM，只供參考）</h3>
         <div id="bo-so" class="bo-so">—</div>
+      </div>
+      </div>
+
+      <!-- 營運 KPI -->
+      <div class="bo-pane hidden" id="bo-pane-kpi" role="tabpanel">
+        <div class="bo-section">
+          <h3 class="bo-title">成效總覽</h3>
+          <div class="bo-note muted">這次執行實際跑過的轉帳即時累計（合成資料）。情境按鈕不會清掉，按「重設統計」才會歸零。</div>
+          <div class="kpi-overview">
+            <div class="kpi-hero" id="kpi-hero"></div>
+            <div class="kpi-grid" id="kpi-grid"></div>
+          </div>
+        </div>
+        <div class="bo-section">
+          <h3 class="bo-title">各等級處理結果</h3>
+          <div class="seg-bar" id="kpi-seg" role="img" aria-label="風險等級分布"></div>
+          <div class="seg-legend" id="kpi-seg-legend"></div>
+          <table class="kpi-table" id="kpi-outcomes"></table>
+        </div>
+        <div class="bo-section">
+          <h3 class="bo-title">守門機制成效</h3>
+          <div class="bo-note muted">每個機制用了幾次、使用者最後怎麼決定。沒用到的機制顯示為灰色。</div>
+          <table class="kpi-table kpi-mech" id="kpi-mech"></table>
+        </div>
+        <div class="bo-section">
+          <h3 class="bo-title">轉帳紀錄 <span class="bo-title-note">最新的在上面</span></h3>
+          <div class="kpi-log-wrap"><table class="kpi-table kpi-log" id="kpi-log"></table></div>
+        </div>
+        <div class="bo-section">
+          <h3 class="bo-title">收款端</h3>
+          <div class="kpi-payee" id="kpi-payee"></div>
+          <div class="bo-note muted">誤擋率要等使用者申訴或事後確認才算得出來，這裡不計算。</div>
+          <div class="bo-actions">
+            <button class="secondary small-btn" id="kpi-reset">重設統計</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 收款端監控：人頭帳戶偵測 -->
+      <div class="bo-pane hidden" id="bo-pane-mule" role="tabpanel">
+        <div class="bo-section">
+          <h3 class="bo-title">收款端監控：人頭帳戶偵測</h3>
+          <div class="bo-note muted">把守門員倒過來，看錢進到哪裡：快進快出、多人匯入、金流和申報收入不符。只供專員參考，不會自動列入警示名單，也不改變轉帳的風險等級。</div>
+          <div class="mule-list" id="mule-list"></div>
+        </div>
       </div>
     </section>
   </main>

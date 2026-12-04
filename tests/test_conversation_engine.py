@@ -59,7 +59,12 @@ def test_opening_uses_template_and_does_not_call_llm():
     engine = ConversationEngine(mock, PLAYBOOK, risk)
     opening = engine.start()
     assert mock.calls == 0
-    assert opening.startswith("這是你的錢，決定權在你。")
+    # 重新設計的開場：先自我介紹、說明錢還沒轉出，再說理由與「決定權在你」，最後反教戰提問
+    assert opening.startswith("我是示範銀行的轉帳守門員。")
+    assert "還沒有轉出" in opening
+    assert "這是你的錢，決定權在你。" in opening
+    assert len(engine.opening_parts) == 3
+    assert "".join(engine.opening_parts) == opening
     assert "50 倍" in opening
     assert risk.reasons[0] in opening
     assert opening.endswith(ANTI_COACHING_QUESTION)

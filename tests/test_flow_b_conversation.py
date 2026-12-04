@@ -75,7 +75,10 @@ def test_b_conversation_with_demo_script(tmp_path):
     assert conv["current_scam_type"] == "假投資"
     assert "解凍費" in conv["guessed_next_step"]
     assert conv["messages"][0]["kind"] == "opening"
-    assert len(conv["messages"]) == 1 + 2 * 4
+    # 開場分三則訊息，之後每輪一則回覆一則守門員訊息
+    assert [m["kind"] for m in conv["messages"][:3]] == ["opening"] * 3
+    assert len(conv["messages"]) == 3 + 2 * 4
+    assert conv["quick_replies"] == []  # 對話結束後不再提供快速回覆
     assert [t["analysis"]["scam_type"] for t in conv["turns"]] == ["假投資"] * 4
     assert state["transfer"]["status"] == ""
 

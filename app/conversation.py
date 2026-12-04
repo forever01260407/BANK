@@ -38,20 +38,41 @@ MAX_REPLY_SENTENCES = 3
 OPENING_LEAD = "這是你的錢，決定權在你。"
 ANTI_COACHING_QUESTION = "現在有人在電話或 LINE 上指導你操作嗎？"
 DEFAULT_OPENING_REASON = "這筆轉帳和你平常的習慣不太一樣"
+OPENING_INTRO = "我是示範銀行的轉帳守門員。"
+
+# 開場問題的快速回覆（點一下就送出，不用打字）
+OPENING_QUICK_REPLIES = ["有，對方正在教我", "沒有，是我自己決定的", "不方便說"]
+# 之後每則以問句結尾的回覆都附上的通用快速回覆
+GENERIC_QUICK_REPLIES = ["是", "不是", "不太確定"]
 
 _SENTENCE_PUNCT = "。！？!?"
 # 一句 = 任意非句末標點文字 + 一串連續句末標點；結尾沒有標點的剩餘文字也算一句。
 _SENTENCE_RE = re.compile(r"[^。！？!?]*[。！？!?]+|[^。！？!?]+")
 
 
-def opening_message(risk: Optional[RiskResult]) -> str:
-    """固定模板開場（需求 10.2、10.3）：決定權在你 → 排序第一的理由 → 反教戰提問。"""
+def opening_parts(risk: Optional[RiskResult], amount: Optional[int] = None) -> list[str]:
+    """固定模板開場，分三則訊息（需求 10.2、10.3，重新設計）：
+
+    1. 自我介紹，先讓使用者知道錢還在、沒有轉出；
+    2. 排序第一的理由，以及「這是你的錢，決定權在你」；
+    3. 反教戰提問。
+    """
     reason = ""
     if risk is not None and risk.reasons:
         reason = str(risk.reasons[0]).strip().rstrip(_SENTENCE_PUNCT)
     if not reason:
         reason = DEFAULT_OPENING_REASON
-    return f"{OPENING_LEAD}我先幫你暫停一下，因為{reason}。{ANTI_COACHING_QUESTION}"
+    what = f"這筆 {amount:,} 元" if amount else "這筆轉帳"
+    return [
+        f"{OPENING_INTRO}{what}我先幫你保留著，還沒有轉出。",
+        f"因為{reason}，想花一分鐘跟你確認一下。{OPENING_LEAD}",
+        ANTI_COACHING_QUESTION,
+    ]
+
+
+def opening_message(risk: Optional[RiskResult], amount: Optional[int] = None) -> str:
+    """開場三則訊息串成一段（送給 LLM 的「已顯示的開場」與稽核用）。"""
+    return "".join(opening_parts(risk, amount))
 
 
 def parse_analysis(raw_json: Any) -> Optional[LLMAnalysis]:
@@ -165,7 +186,7 @@ GENERIC_QUESTIONS: list[str] = [
 ]
 
 # 第 4 輪備援回覆的固定引導句（Notes 待確認 2 的預設）
-ROUND4_GUIDE = "如果還不確定，可以先從下方選一個：取消、延後 24 小時，或撥打 165 問問看。"
+ROUND4_GUIDE = "如果還不確定，可以先從下方選一個：取消、轉接專員馬上幫你確認，或延後 24 小時再決定。"
 
 # 所有問題都用完時的最後退路（4 輪內不會發生，因為通用問題至少 4 題）
 LAST_RESORT_REPLY = "你可以慢慢想，不用急著決定。"
@@ -178,7 +199,7 @@ BASE_SYSTEM_PROMPT = (
     "2. 一次只問一個問題，語氣像關心他的朋友，每次回覆不超過 3 句。\n"
     "3. 從他的回答判斷像哪一種詐騙（假投資、假交友投資、假檢警、解除分期、網購），"
     "並試著「猜下一步」：說出對方接下來通常會要他做什麼，問他是不是這樣。\n"
-    "4. 最多聊 4 輪，最後給他三個選擇：取消、延後 24 小時、打 165。"
+    "4. 最多聊 4 輪，最後給他幾個選擇：取消、轉接反詐專員馬上確認、延後 24 小時、打 165。"
 )
 
 EXTRA_RULES = (
@@ -193,7 +214,7 @@ EXTRA_RULES = (
     "9. confidence 是 0.0 到 1.0 之間的數字。"
 )
 
-FINAL_ROUND_RULE = "這是最後一輪：請引導使用者從取消、延後 24 小時、撥打 165 中選擇。"
+FINAL_ROUND_RULE = "這是最後一輪：請引導使用者從取消、轉接反詐專員、延後 24 小時、撥打 165 中選擇。"
 
 # --- 貼上訊息（第三部分）-------------------------------------------------------
 
@@ -354,6 +375,7 @@ class ConversationEngine:
         self.max_rounds = max_rounds
         self.max_pastes = max_pastes
         self.opening: Optional[str] = None
+        self.opening_parts: list[str] = []
         self.rounds = 0
         self.turns: list[Turn] = []
         # 貼上訊息：不計入輪次；只保存移除敏感片段後的文字
@@ -401,11 +423,12 @@ class ConversationEngine:
 
     # -- 開場 ---------------------------------------------------------------
 
-    def start(self, risk: Optional[RiskResult] = None) -> str:
+    def start(self, risk: Optional[RiskResult] = None, amount: Optional[int] = None) -> str:
         """產生固定模板開場訊息；不呼叫 LLM 用戶端。"""
         if risk is not None:
             self.risk = risk
-        self.opening = opening_message(self.risk)
+        self.opening_parts = opening_parts(self.risk, amount)
+        self.opening = "".join(self.opening_parts)
         return self.opening
 
     # -- 送給 LLM 的內容 ----------------------------------------------------
@@ -603,8 +626,8 @@ class ConversationEngine:
 
     def to_payload(self) -> dict[str, Any]:
         messages: list[dict[str, Any]] = []
-        if self.opening:
-            messages.append({"role": "assistant", "text": self.opening, "kind": "opening"})
+        for part in self.opening_parts or ([self.opening] if self.opening else []):
+            messages.append({"role": "assistant", "text": part, "kind": "opening"})
         entries: list[dict[str, Any]] = []
         for entry in self.timeline:
             if isinstance(entry, PasteResult):
@@ -656,4 +679,14 @@ class ConversationEngine:
             "paste_disabled": self.paste_disabled,
             "paste_disabled_reason": self.paste_disabled_reason,
             "hits_165": [dict(h, line_ids=list(h["line_ids"])) for h in self.hits_165],
+            "quick_replies": self.quick_replies(),
         }
+
+    def quick_replies(self) -> list[str]:
+        """最後一則守門員訊息是問句時，附上可以直接點的回覆；對話結束後不提供。"""
+        if self.finished or not self.opening:
+            return []
+        if not self.timeline:
+            return list(OPENING_QUICK_REPLIES)
+        last = self.timeline[-1].reply.strip()
+        return list(GENERIC_QUICK_REPLIES) if last.endswith(("？", "?")) else []

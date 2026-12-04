@@ -14,6 +14,11 @@
 
 - 轉接真人專員（任務 20；需求 25）：decision action「轉接真人專員」或 POST /api/conversation/handoff，
   轉帳進入延後中（同延後 24 小時，不會送出），後台延後中清單標示「使用者要求真人專員」。
+  一分鐘對話，以及中風險「幫我確認一下」的結果畫面都可以轉接。
+- 中風險「幫我確認一下」：POST /api/recheck/start、/api/recheck/answer，3 題後依固定規則重新評估。
+- 擋下後通報收款人：POST /api/block/report（只供後台顯示，不改變警示名單）。
+- 營運 KPI 與收款端人頭帳戶偵測：GET /api/state 的 back_office.kpi、back_office.mule（只供後台顯示）；
+  POST /api/backoffice/kpi/reset 清掉統計。
 - 三個網址（任務 21）：/ 桌面 Demo、/phone 手機版、/backoffice 銀行後台；共用同一個 session。
 - 分享密碼（任務 21）：環境變數 DEMO_PASSWORD 非空時，所有路徑都要 HTTP Basic 驗證
   （使用者名稱不限，用 secrets.compare_digest 比對密碼）；未設定時不驗證。密碼絕不印出或寫入稽核。
@@ -47,6 +52,9 @@ from app.data_store import DataStore
 from app.delay import (
     CARE_CALL_RESULTS,
     CARE_CALL_VERIFY_LINES,
+    CARE_CONFIRMED_SCAM,
+    CARE_NO_ANSWER,
+    CARE_STILL_SEND,
     PHASE_CHECK,
     PHASE_NO,
     PHASE_RECONFIRM,
@@ -57,6 +65,8 @@ from app.delay import (
     DelayRecord,
     normalize_care_result,
 )
+from app.block_guide import ALREADY_PAID_TEXT, NEW_ACCOUNT_WARNING, REPORT_CHANNELS, WHY_TEXT, pick_guide
+from app.kpi import KpiEntry, compute_kpis
 from app.line_id import LineIdMatcher, build_line_matcher
 from app.llm_client import LLMClient, MockBedrockClient
 from app.models import (
@@ -67,6 +77,7 @@ from app.models import (
     AuditEvent,
     Transfer,
 )
+from app.mule_detector import evaluate_payee, rank_payees
 from app.playbook import PlaybookLoader
 from app.risk_scorer import (
     LEVEL_LABELS,
@@ -91,15 +102,25 @@ from app.session import (
     SCREEN_DIALING,
     SCREEN_HANDOFF,
     SCREEN_MEDIUM,
+    SCREEN_RECHECK,
+    SCREEN_RECHECK_RESULT,
     SCREEN_RECONFIRM,
     SCREEN_SUCCESS,
     SessionState,
 )
+from app.recheck import Recheck
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
 
 MAX_REPLY_CHARS = 500
 MAX_PASTE_CHARS = 1000
+
+# 轉接真人專員的關懷電話結果 → 營運 KPI 的專員結果代碼（app.kpi.AGENT_LABELS）
+KPI_AGENT_RESULTS = {
+    CARE_CONFIRMED_SCAM: "scam",
+    CARE_STILL_SEND: "still_send",
+    CARE_NO_ANSWER: "no_answer",
+}
 
 LLMFactory = Callable[[], LLMClient]
 
@@ -243,6 +264,22 @@ def create_app(
     delays = DelayManager(session.clock, logger, context=_delay_audit_context)
     app.state.delays = delays
 
+    # 營運 KPI：記錄這次執行評估過的每筆轉帳（物件參照，狀態改變時 KPI 跟著更新）。
+    # 情境按鈕不會清掉 KPI；只有後台「重設統計」或重啟後端才會清掉。
+    kpi_history: list[dict[str, Any]] = []
+    # 延後紀錄在載入情境或開始新轉帳時會被清掉；清掉前先留一份給 KPI 用
+    delay_archive: dict[str, DelayRecord] = {}
+    app.state.kpi_history = kpi_history
+    # 載入情境後發起的轉帳與發起時的模擬時間；App 首頁用它扣餘額、列最近交易（只供顯示）
+    app_transfers: list[tuple[Transfer, str]] = []
+    # 擋下時使用者對收款帳戶的通報（帳號 → 通報紀錄）；只供後台顯示，不改變人頭帳戶分數與警示名單。
+    # 跟 KPI 一樣，情境按鈕不會清掉，「重設統計」才會清掉。
+    payee_reports: dict[str, list[dict[str, Any]]] = {}
+
+    def _reset_delays() -> None:
+        delay_archive.update(delays.records)
+        delays.reset()
+
     def _risk_payload() -> Optional[dict[str, Any]]:
         if session.risk is None:
             return None
@@ -299,8 +336,96 @@ def create_app(
             "paste_disabled_reason": conv.paste_disabled_reason,
         }
 
+    def _app_payload() -> Optional[dict[str, Any]]:
+        """手機 App 首頁、帳戶總覽與收款人選單要用的帳戶資料（合成資料，只供顯示）。"""
+        if session.user_id is None:
+            return None
+        acc = store.accounts.get(session.user_id)
+        if acc is None:
+            return None
+        nicknames = {
+            d["account_id"]: d.get("nickname") or d["account_id"]
+            for d in acc.get("designated_accounts", [])
+        }
+        history = sorted(
+            (t for t in store.transactions if t.get("from_account") == session.user_id),
+            key=lambda t: str(t.get("sim_time", "")),
+            reverse=True,
+        )
+        # 這次 Demo 中已送出的轉帳（新的在前）；延後、取消、攔截的不扣餘額
+        sent_now = [
+            {
+                "to_account": t.to_account,
+                "amount": t.amount,
+                "sim_time": sim_time,
+                "purpose": t.purpose,
+            }
+            for t, sim_time in reversed(app_transfers)
+            if t.status == STATUS_SENT and t.from_account == session.user_id
+        ]
+        frequent: list[dict[str, Any]] = []
+        for t in history:
+            if t["to_account"] not in {f["account_id"] for f in frequent}:
+                frequent.append(
+                    {"account_id": t["to_account"], "nickname": nicknames.get(t["to_account"], t["to_account"])}
+                )
+        return {
+            "owner": acc.get("owner"),
+            "account_no": acc.get("account_no", ""),
+            "balance": acc.get("balance", 0) - sum(t["amount"] for t in sent_now),
+            "designated": [
+                {
+                    "account_id": d["account_id"],
+                    "nickname": nicknames[d["account_id"]],
+                    "added_days_ago": d.get("added_days_ago"),
+                }
+                for d in acc.get("designated_accounts", [])
+            ],
+            "frequent": frequent,
+            "sent": sent_now,
+            "recent": [
+                {
+                    "to_account": t["to_account"],
+                    "nickname": nicknames.get(t["to_account"], t["to_account"]),
+                    "amount": t.get("amount", 0),
+                    "sim_time": t.get("sim_time"),
+                    "purpose": t.get("purpose", ""),
+                }
+                for t in (sent_now + history)[:5]
+            ],
+        }
+
+    def _base_risk_payload() -> Optional[dict[str, Any]]:
+        """重新評估過時，評估前的原始結果（後台顯示「35 → 90 分」用）。"""
+        b = session.base_risk
+        if b is None:
+            return None
+        return {"score": b.score, "level": b.level, "reasons": list(b.reasons)}
+
+    def _block_payload() -> Optional[dict[str, Any]]:
+        """擋下畫面：錢還在、為什麼不能轉、對方接下來可能怎麼說、可以先確認什麼、通報。"""
+        t = session.transfer
+        risk = session.risk
+        if t is None or t.status != STATUS_BLOCKED or risk is None:
+            return None
+        guide = pick_guide(t.purpose)
+        return {
+            "amount": t.amount,
+            "why": WHY_TEXT,
+            "other_reasons": [r for r in risk.reasons if r != WATCHLIST_REASON],
+            "topic": guide.topic,
+            "next_moves": list(guide.next_moves),
+            "new_account_warning": NEW_ACCOUNT_WARNING,
+            "checks_title": guide.checks_title,
+            "checks": list(guide.checks),
+            "already_paid": ALREADY_PAID_TEXT,
+            "report_channels": list(REPORT_CHANNELS),
+            "report": session.report,
+        }
+
     def _state_payload() -> dict[str, Any]:
         return {
+            "app": _app_payload(),
             **_paste_state(),
             "delay": _delay_payload(),
             "delayed_list": [r.to_payload() for r in delays.open_records()],
@@ -319,8 +444,11 @@ def create_app(
             },
             "screen": session.screen,
             "risk": _risk_payload(),
+            "base_risk": _base_risk_payload(),
             "transfer": _transfer_payload(),
             "conversation": _conversation_payload(),
+            "recheck": session.recheck.to_payload() if session.recheck is not None else None,
+            "block": _block_payload(),
             "llm_backend": llm_label,
             "second_opinion": session.second_opinion,
             "second_opinion_label": model.label(),
@@ -459,9 +587,88 @@ def create_app(
                 out.append({"transfer_id": rec.transfer.transfer_id, **c})
         return out
 
+    # -- 收款端人頭帳戶偵測、營運 KPI（只供後台顯示，不改變風險等級與流程）----------
+
+    def _mule_payload() -> dict[str, Any]:
+        ranked = rank_payees(store.payee_profiles(), store.watchlist)
+        current_id = session.transfer.to_account if session.transfer is not None else None
+
+        def with_reports(p: dict[str, Any]) -> dict[str, Any]:
+            # 使用者通報只是附註：不加分、不改等級
+            reps = payee_reports.get(p["account_id"], [])
+            return {**p, "reports": len(reps), "report_channels": [r["channel"] for r in reps]}
+
+        current: Optional[dict[str, Any]] = None
+        if current_id is not None:
+            profile = store.payees.get(current_id)
+            if profile is not None:
+                current = with_reports(
+                    evaluate_payee(profile, is_watchlisted=current_id in store.watchlist).to_payload()
+                )
+        return {
+            "accounts": [with_reports(r.to_payload()) for r in ranked],
+            "reports_total": sum(len(v) for v in payee_reports.values()),
+            "current_account": current_id,
+            "current": current,
+            "needs_review_count": sum(1 for r in ranked if r.needs_review),
+            "watch_count": sum(1 for r in ranked if r.level == "MEDIUM" and not r.is_watchlisted),
+        }
+
+    def _kpi_entries() -> list[KpiEntry]:
+        entries: list[KpiEntry] = []
+        for h in kpi_history:
+            t: Transfer = h["transfer"]
+            conv = h["conversation"]
+            rec = delays.get(t.transfer_id) or delay_archive.get(t.transfer_id)
+            timeline = list(conv.timeline) if conv is not None else []
+            entries.append(
+                KpiEntry(
+                    amount=t.amount,
+                    level=h["risk"].level,
+                    status=t.status,
+                    entered_conversation=conv is not None,
+                    rounds=conv.rounds if conv is not None else 0,
+                    llm_calls=len(timeline),
+                    fallback_calls=sum(1 for e in timeline if getattr(e, "is_fallback", False)),
+                    hits_165=len(conv.hits_165) if conv is not None else 0,
+                    delayed=rec is not None,
+                    auto_cancelled=bool(rec.auto_cancelled) if rec is not None else False,
+                    care_calls=len(rec.care_calls) if rec is not None else 0,
+                    recheck=h["followup"]["recheck"],
+                    handoffs=h["followup"]["handoffs"],
+                    agent_results=tuple(h["followup"]["results"]),
+                    ref=t.transfer_id,
+                    sim_time=h["sim_time"],
+                    owner=h["owner"],
+                    to_account=t.to_account,
+                    score=h["risk"].score,
+                    recheck_scores=h["followup"]["recheck_scores"],
+                    reported=h["followup"]["reported"],
+                )
+            )
+        return entries
+
+    def _kpi_followup(transfer: Optional[Transfer] = None) -> Optional[dict[str, Any]]:
+        """這筆轉帳（預設是目前這筆）在 KPI 紀錄裡的後續處理（重新評估、專員轉接）；重設統計後可能找不到。"""
+        target = session.transfer if transfer is None else transfer
+        for h in reversed(kpi_history):
+            if h["transfer"] is target:
+                return h["followup"]
+        return None
+
+    def _kpi_payload(mule: dict[str, Any]) -> dict[str, Any]:
+        out = compute_kpis(_kpi_entries())
+        out["mule"] = {
+            "needs_review": mule["needs_review_count"],
+            "watch": mule["watch_count"],
+            "reports": mule["reports_total"],
+        }
+        return out
+
     def _back_office_payload() -> dict[str, Any]:
         risk = session.risk
         conv = session.conversation
+        mule = _mule_payload()
         risk_block: Optional[dict[str, Any]] = None
         if risk is not None:
             risk_block = {
@@ -495,6 +702,10 @@ def create_app(
             "delayed_list": [r.to_payload() for r in delays.open_records()],
             "care_calls": _care_call_log(),
             "second_opinion": session.second_opinion,
+            "base_risk": _base_risk_payload(),
+            "recheck": session.recheck.to_payload() if session.recheck is not None else None,
+            "mule": mule,
+            "kpi": _kpi_payload(mule),
         }
 
     def _require_pending_transfer(allow_delayed: bool = False) -> Transfer:
@@ -535,7 +746,10 @@ def create_app(
         }
 
     def _request_handoff() -> DelayRecord:
-        """「轉接真人專員」（需求 25）：同延後 24 小時進入延後中，絕不送出；已擋下不適用。"""
+        """「轉接真人專員」（需求 25）：同延後 24 小時進入延後中，絕不送出；已擋下不適用。
+
+        尚未決定的轉帳只能從一分鐘對話，或中風險「幫我確認一下」的結果畫面轉接。
+        """
         t = session.transfer
         if t is None:
             raise HTTPException(status_code=400, detail="目前沒有待處理的轉帳")
@@ -543,17 +757,20 @@ def create_app(
             raise HTTPException(status_code=409, detail="這筆轉帳已被擋下，不適用轉接真人專員")
         if t.status in (STATUS_SENT, STATUS_CANCELLED):
             raise HTTPException(status_code=409, detail=f"這筆轉帳已經{t.status}")
-        if t.status == "" and (
-            _level() != "HIGH"
-            or session.conversation is None
-            or session.screen != SCREEN_CONVERSATION
-        ):
+        in_conversation = (
+            _level() == "HIGH" and session.conversation is not None and session.screen == SCREEN_CONVERSATION
+        )
+        in_recheck_result = session.screen == SCREEN_RECHECK_RESULT and _level() in ("MEDIUM", "HIGH")
+        if t.status == "" and not (in_conversation or in_recheck_result):
             raise HTTPException(status_code=409, detail="目前不在一分鐘對話中")
         conv = session.conversation
         stage = (conv.current_stage or None) if conv is not None else None
         rec = _delay_call(lambda: delays.request_handoff(t, stage=stage, **_delay_inputs()))
         session.screen = _delay_screen(rec)
         session.last_choice = SOURCE_HANDOFF
+        fu = _kpi_followup()
+        if fu is not None:
+            fu["handoffs"] += 1
         return rec
 
     def _delay_response(extra: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -573,7 +790,8 @@ def create_app(
         if scn is None:
             raise HTTPException(status_code=404, detail="找不到這個情境")
         session.load_scenario(scn)
-        delays.reset()  # Notes 待確認 4：載入情境時清掉延後中清單
+        _reset_delays()  # Notes 待確認 4：載入情境時清掉延後中清單
+        app_transfers.clear()
         return _state_payload()
 
     @app.post("/api/demo/call-toggle")
@@ -618,7 +836,8 @@ def create_app(
         session.rule_hits = scorer.evaluate(ctx)  # 後台顯示各規則權重用；等級只看 risk
         session.conversation = None
         session.last_choice = None
-        delays.reset()  # 單人 Demo：新的一筆轉帳開始時清掉上一筆的延後紀錄
+        session.reset_followups()
+        _reset_delays()  # 單人 Demo：新的一筆轉帳開始時清掉上一筆的延後紀錄
 
         transfer = Transfer(
             transfer_id=session.next_transfer_id(),
@@ -653,7 +872,7 @@ def create_app(
         elif risk.level == "HIGH":
             # 暫停轉帳（狀態留空＝尚未決定），開啟一分鐘對話；開場是固定模板，不呼叫 LLM
             engine = ConversationEngine(factory(), playbook, risk, line_matcher=matcher)
-            opening = engine.start(risk)
+            opening = engine.start(risk, amount=transfer.amount)
             session.conversation = engine
             session.screen = SCREEN_CONVERSATION
             entered_conversation = True
@@ -661,6 +880,18 @@ def create_app(
             transfer.status = STATUS_BLOCKED
             session.screen = SCREEN_BLOCKED
             session.last_choice = "系統擋下（命中警示帳戶名單）"
+
+        kpi_history.append(
+            {
+                "transfer": transfer,
+                "risk": risk,
+                "conversation": session.conversation,
+                "owner": session.owner or "",
+                "sim_time": session.clock.now().isoformat(),
+                "followup": {"recheck": None, "recheck_scores": None, "handoffs": 0, "results": [], "reported": False},
+            }
+        )
+        app_transfers.append((transfer, session.clock.now().isoformat()))
 
         logger.write(
             AuditEvent(
@@ -837,10 +1068,13 @@ def create_app(
             )
 
         elif action in ("我已確認，仍要轉帳", "我已確認仍要轉帳", "仍要轉帳"):
-            # 一分鐘對話：要再確認一次才送出（需求 10.7）
+            # 高風險（一分鐘對話、重新評估後變高風險）：要再確認一次才送出（需求 10.7）
             t = _require_pending_transfer()
-            if level != "HIGH" or session.screen not in (SCREEN_CONVERSATION, SCREEN_RECONFIRM):
+            allowed = (SCREEN_CONVERSATION, SCREEN_RECONFIRM, SCREEN_RECHECK_RESULT)
+            if level != "HIGH" or session.screen not in allowed:
                 raise HTTPException(status_code=409, detail="目前不在一分鐘對話中")
+            if session.screen != SCREEN_RECONFIRM:
+                session.reconfirm_from = session.screen
             session.screen = SCREEN_RECONFIRM
             session.last_choice = "我已確認，仍要轉帳"
             logger.write(
@@ -870,9 +1104,13 @@ def create_app(
 
         elif action == "返回":
             _require_pending_transfer()
-            if session.screen != SCREEN_RECONFIRM or session.conversation is None:
+            # 從哪個畫面按「我已確認，仍要轉帳」就回到哪裡（一分鐘對話或重新評估結果）
+            back = session.reconfirm_from or (SCREEN_CONVERSATION if session.conversation is not None else None)
+            if session.screen != SCREEN_RECONFIRM or back is None:
                 raise HTTPException(status_code=409, detail="目前沒有可以返回的一分鐘對話")
-            session.screen = SCREEN_CONVERSATION
+            if back == SCREEN_CONVERSATION and session.conversation is None:
+                raise HTTPException(status_code=409, detail="目前沒有可以返回的一分鐘對話")
+            session.screen = back
             session.last_choice = "返回"
             logger.write(
                 AuditEvent(
@@ -888,7 +1126,7 @@ def create_app(
             t = _require_pending_transfer(allow_delayed=True)
             if t.status == STATUS_DELAYED:
                 rec = _current_delay()  # 已是延後中：維持原本的期限
-            elif level != "HIGH":
+            elif level != "HIGH" and session.screen != SCREEN_RECHECK_RESULT:
                 raise HTTPException(status_code=409, detail="目前沒有可以延後的轉帳")
             else:
                 rec = _delay_call(lambda: delays.delay(t, source="延後24小時", **_delay_inputs()))
@@ -896,7 +1134,7 @@ def create_app(
             session.last_choice = "延後 24 小時"
 
         elif action == SOURCE_HANDOFF:
-            # 一分鐘對話按「轉接真人專員」→ 延後中 + 轉接畫面（需求 25）
+            # 一分鐘對話或重新評估結果按「轉接真人專員」→ 延後中 + 轉接畫面（需求 25）
             _request_handoff()
 
         elif action == "撥打165":
@@ -944,6 +1182,87 @@ def create_app(
         """「轉接真人專員」的專用端點，行為與 decision action「轉接真人專員」相同（需求 25）。"""
         _request_handoff()
         return _delay_response({"conversation": _conversation_payload()})
+
+    # -- 中風險「幫我確認一下」：3 個問題後依規則重新評估 ------------------------
+
+    def _recheck_response() -> dict[str, Any]:
+        return {
+            "screen": session.screen,
+            "risk": _risk_payload(),
+            "base_risk": _base_risk_payload(),
+            "recheck": session.recheck.to_payload() if session.recheck is not None else None,
+            "transfer": _transfer_payload(),
+        }
+
+    @app.post("/api/recheck/start")
+    def recheck_start() -> dict[str, Any]:
+        t = _require_pending_transfer()
+        if session.risk is None or session.risk.level != "MEDIUM" or session.screen != SCREEN_MEDIUM:
+            raise HTTPException(status_code=409, detail="只有中風險提示卡可以開始確認")
+        session.recheck = Recheck(session.risk, t.purpose, t.amount)
+        session.screen = SCREEN_RECHECK
+        session.last_choice = "幫我確認一下"
+        logger.write(
+            AuditEvent(event_type="recheck_start", transfer=_transfer_payload(), user_choice="幫我確認一下", **_evaluation_fields())
+        )
+        return _recheck_response()
+
+    @app.post("/api/recheck/answer")
+    def recheck_answer(body: Optional[dict] = Body(default=None)) -> dict[str, Any]:
+        _require_pending_transfer()
+        rc = session.recheck
+        if rc is None or session.screen != SCREEN_RECHECK or rc.finished:
+            raise HTTPException(status_code=409, detail="目前沒有進行中的確認問題")
+        text = str((body or {}).get("text", "") or "").strip()
+        if not text:
+            raise HTTPException(status_code=400, detail="請選擇或輸入答案")
+        if len(text) > MAX_REPLY_CHARS:
+            raise HTTPException(status_code=400, detail=f"回覆內容請在 {MAX_REPLY_CHARS} 字以內")
+        ans = rc.answer(text)
+        # 稽核只記對應到的選項與加減分，不記使用者打的原文
+        logger.write(
+            AuditEvent(
+                event_type="recheck_answer",
+                transfer=_transfer_payload(),
+                user_choice=f"{ans.qid}:{ans.option}（{ans.delta:+d}）",
+                level=_level(),
+            )
+        )
+        if rc.finished and rc.result is not None:
+            session.base_risk = session.risk
+            session.risk = rc.result
+            session.screen = SCREEN_RECHECK_RESULT
+            fu = _kpi_followup()
+            if fu is not None:
+                fu["recheck"] = (session.base_risk.level, rc.result.level)
+                fu["recheck_scores"] = (session.base_risk.score, rc.result.score)
+            logger.write(
+                AuditEvent(event_type="recheck_result", transfer=_transfer_payload(), **_evaluation_fields())
+            )
+        return _recheck_response()
+
+    # -- 擋下後通報收款人：只記錄對方在哪裡聯絡，交給專員審查 ------------------------
+
+    @app.post("/api/block/report")
+    def block_report(body: dict = Body(...)) -> dict[str, Any]:
+        channel = str((body or {}).get("channel", "")).strip()
+        if channel not in REPORT_CHANNELS:
+            raise HTTPException(status_code=400, detail="聯絡管道只能是：" + "、".join(REPORT_CHANNELS))
+        t = session.transfer
+        if t is None or t.status != STATUS_BLOCKED:
+            raise HTTPException(status_code=409, detail="只有被擋下的轉帳可以通報收款人")
+        if session.report is not None:
+            raise HTTPException(status_code=409, detail="這筆已經通報過了")
+        session.report = {"channel": channel, "at": session.clock.now().isoformat()}
+        payee_reports.setdefault(t.to_account, []).append({"transfer_id": t.transfer_id, **session.report})
+        fu = _kpi_followup()
+        if fu is not None:
+            fu["reported"] = True
+        session.last_choice = "系統擋下；使用者通報收款人"
+        logger.write(
+            AuditEvent(event_type="report_payee", transfer=_transfer_payload(), user_choice=channel, **_evaluation_fields())
+        )
+        return {"screen": session.screen, "block": _block_payload(), "transfer": _transfer_payload()}
 
     # -- 延後 24 小時：快轉、24 小時後確認、取消（任務 10.3）--------------------
 
@@ -1020,9 +1339,22 @@ def create_app(
             )
         rec = _care_call_target(body)
         _delay_call(lambda: delays.record_care_call(rec.transfer, result))
+        if rec.handoff_requested:
+            # 使用者要求的真人專員接手後的結果，計入營運 KPI 的「專員轉接」
+            fu = _kpi_followup(rec.transfer)
+            if fu is not None:
+                fu["results"].append(KPI_AGENT_RESULTS[result])
         if session.transfer is rec.transfer and session.screen == SCREEN_CARE_CALL:
             session.screen = _delay_screen(rec)
         return _delay_response({"care_call_result": result})
+
+    @app.post("/api/backoffice/kpi/reset")
+    def kpi_reset() -> dict[str, Any]:
+        """後台「重設統計」：只清掉營運 KPI，不影響目前的轉帳、對話與延後中清單。"""
+        kpi_history.clear()
+        delay_archive.clear()
+        payee_reports.clear()
+        return _kpi_payload(_mule_payload())
 
     @app.get("/api/state")
     def get_state() -> dict[str, Any]:

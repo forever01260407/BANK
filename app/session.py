@@ -27,6 +27,8 @@ SCREEN_DELAY_RECONFIRM = "delay_reconfirm"  # 答「沒有」→「仍要轉帳�
 SCREEN_AUTO_CANCELLED = "auto_cancelled"  # 48 小時自動取消
 SCREEN_CARE_CALL = "care_call"  # 專員關懷電話的 App 內來電驗證畫面
 SCREEN_HANDOFF = "handoff"  # 使用者要求真人專員：「正在為你轉接示範銀行反詐專員」
+SCREEN_RECHECK = "recheck"  # 中風險「幫我確認一下」：3 個問題
+SCREEN_RECHECK_RESULT = "recheck_result"  # 重新評估的結果與下一步
 
 
 class SessionState:
@@ -48,6 +50,13 @@ class SessionState:
         self.rule_hits: list[Any] = []
         self.last_choice: Optional[str] = None
         self.second_opinion: Optional[dict[str, Any]] = None
+        # 中風險重新評估（app.recheck.Recheck）、評估前的原始結果、再確認畫面要返回哪裡
+        # （轉接真人專員的狀態在 DelayRecord 裡，見 app.delay.request_handoff）
+        self.recheck: Optional[Any] = None
+        self.base_risk: Optional[RiskResult] = None
+        self.reconfirm_from: Optional[str] = None
+        # 擋下時使用者通報收款人：{"channel": 對方在哪裡聯絡, "at": 模擬時間}
+        self.report: Optional[dict[str, Any]] = None
         self._transfer_seq = 0
 
     def load_scenario(self, scn: dict) -> None:
@@ -66,6 +75,13 @@ class SessionState:
         self.rule_hits = []
         self.last_choice = None
         self.second_opinion = None
+        self.reset_followups()
+
+    def reset_followups(self) -> None:
+        self.recheck = None
+        self.base_risk = None
+        self.reconfirm_from = None
+        self.report = None
 
     def next_transfer_id(self) -> str:
         self._transfer_seq += 1

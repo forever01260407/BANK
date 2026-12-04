@@ -1,0 +1,26 @@
+# 金鑰與本機設定（只提交 .env.example）
+.env
+.env.*
+!.env.example
+
+# 稽核紀錄
+logs/
+
+# 真實 165 名單 CSV 與 PaySim 原始檔（不進 git）
+data/raw/
+
+# 訓練好的模型檔（不進 git）
+models/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.hypothesis/
+
+# 編輯器與系統檔
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

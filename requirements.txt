@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+httpx
+boto3
+lightgbm
+numpy
+pandas
+pytest
+hypothesis

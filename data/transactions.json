@@ -1,0 +1,25 @@
+{
+  "transactions": [
+    {
+      "from_account": "user_chen",
+      "to_account": "landlord_001",
+      "amount": 15000,
+      "sim_time": "2025-09-01T10:00:00",
+      "purpose": "房租"
+    },
+    {
+      "from_account": "user_chen",
+      "to_account": "landlord_001",
+      "amount": 15000,
+      "sim_time": "2025-10-01T10:00:00",
+      "purpose": "房租"
+    },
+    {
+      "from_account": "user_chen",
+      "to_account": "landlord_001",
+      "amount": 15000,
+      "sim_time": "2025-11-01T10:00:00",
+      "purpose": "房租"
+    }
+  ]
+}

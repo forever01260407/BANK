@@ -42,6 +42,7 @@ Copy-Item .env.example .env
 | `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` | 只在 `LLM_BACKEND=bedrock` 時需要，留空就不會送出請求。 |
 | `SECOND_OPINION_MODEL_PATH` | （選用）模型第二意見的模型檔路徑，預設 `models/second_opinion.txt`。 |
 | `AUDIT_PATH` | （選用）稽核檔路徑，預設 `logs/audit.jsonl`。 |
+| `DEMO_PASSWORD` | （選用）分享用密碼，見下方「DEMO_PASSWORD」。留空＝不需要密碼。 |
 
 注意：程式只讀環境變數，不會自己讀 `.env`。Mock 模式什麼都不用設定。要用 Bedrock 時，先在同一個 PowerShell 視窗把 `.env` 載入成環境變數（空白的值會略過）：
 
@@ -66,6 +67,49 @@ uvicorn app.main:app --port 8000
 - `模型第二意見：模型未載入（找不到模型檔 ...）` 或 `模型第二意見：已載入（...）`
 
 API 文件在 <http://127.0.0.1:8000/docs>。
+
+也可以用啟動腳本（會自己讀 `.env`，金鑰與密碼不會印出）：
+
+```powershell
+# Mock（不連 Bedrock）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run_mock_lan.ps1
+# 真實 Bedrock
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run_bedrock.ps1
+```
+
+## 三個網址：/、/phone、/backoffice
+
+三個網址共用同一個伺服器 session，每秒輪詢同一份狀態，所以大家看到的是同一筆轉帳、同一個畫面。
+
+| 網址 | 給誰看 | 內容 |
+| --- | --- | --- |
+| `/` | 投影、錄影片 | 桌面 Demo：Demo 控制列、手機外框、銀行後台並排（視窗窄時改成上下排） |
+| `/phone` | 拿在手上的手機 | 只有手機 App，全螢幕、沒有假外框；底部有可收合的「Demo 控制」抽屜，可以直接在手機上選情境、填建議回覆、快轉 24 小時 |
+| `/backoffice` | 評審或隊友 | 只有銀行後台面板，手機上也能看 |
+
+也可以在任何網址後面加 `?view=phone`、`?view=backoffice` 或 `?view=desktop` 切換版面。
+
+## 用手機開 Demo（同一個 Wi-Fi）
+
+1. 筆電和手機連同一個 Wi-Fi（現場 Wi-Fi 擋裝置互連時，改用手機熱點）。
+2. 建議先在 `.env` 設定 `DEMO_PASSWORD`（見下一節）。
+3. 用 `-Lan` 啟動，伺服器會改聽 `0.0.0.0`，並印出區網網址：
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run_mock_lan.ps1 -Lan
+   # 或真實 Bedrock：scripts\run_bedrock.ps1 -Lan
+   ```
+
+4. 手機開印出來的 `http://<筆電 IP>:8000/phone`，隊友開 `/backoffice`。
+5. 手機連不上時：Windows 第一次會問防火牆，選「私人網路」允許 Python；或用 `ipconfig` 確認筆電的 IPv4 位址。
+
+沒設 `DEMO_PASSWORD` 又用 `-Lan` 時，腳本會印出警告：同一個網路上的任何人都能打開 Demo。
+
+## DEMO_PASSWORD
+
+- 在 `.env`（或環境變數）設定 `DEMO_PASSWORD=你的密碼`，每個網址（包含 API）都要先輸入密碼，瀏覽器會跳出登入框。使用者名稱隨便填，只比對密碼。
+- 留空或不設定：不需要密碼。本機開發與所有測試都是這個情況。
+- 密碼只用 HTTP Basic 傳送，同一個 Wi-Fi 下可以擋住路人，但不是加密連線；不要用重要的密碼。程式不會印出或記錄密碼。
 
 ## 測試與檢查
 
@@ -97,7 +141,8 @@ python scripts/check_secrets.py
 4. **情境 B**：按「情境 B」（「模擬：通話中」自動打開）→「確認轉帳」，進入一分鐘對話：
    1. 按控制列的建議回覆「是投資群組的老師說要先繳保證金才能出金。」，文字只會填進對話框，按「送出」。AI 猜出下一步：還會用稅金、解凍費等名目要你匯款。
    2. 按控制列的「老師」訊息，文字填進「貼上對方傳的訊息」框，按「送出」。AI 回覆「你貼的 LINE ID 已被 165 通報過」，後台出現 165 紅旗。
-   3. 按「延後 24 小時」。延後中畫面保留剛才的猜測，後台「延後中清單」出現這筆（可在這裡示範「撥打關懷電話」）。
+   3. 按底部的「延後 24 小時」。延後中畫面保留剛才的猜測，後台「延後中清單」出現這筆（可在這裡示範「撥打關懷電話」）。
+      - 另一條路：按對話標題右側的「轉接真人專員」。轉帳一樣進入延後中、不會送出，手機顯示「正在為你轉接示範銀行反詐專員」；後台延後中清單標示「使用者要求真人專員」並附 AI 整理的詐騙類型、階段與猜測的下一步，專員按「撥打關懷電話」接手。
    4. 按控制列「快轉 24 小時」→ 回答「有」→ 手機顯示「這就是昨天猜到的下一步」→ 按「取消」，錢沒有轉出。
 
 按任何情境按鈕都會清掉目前的轉帳、對話與延後中清單，每次 Demo 結果都一樣。所有時間都是模擬時間。
@@ -153,8 +198,8 @@ app/
   delay.py           延後 24 小時、24 小時後確認、48 小時自動取消、專員關懷電話
   second_opinion.py  LightGBM 模型第二意見
   audit.py           稽核紀錄（JSON Lines，模擬時間）
-static/              單頁 HTML + 原生 JavaScript（手機外框、Demo 控制列、銀行後台面板）
-scripts/             generate_data.py、check_secrets.py、train_second_opinion.py、verify.ps1
+static/              單頁 HTML + 原生 JavaScript（手機外框、Demo 控制列、銀行後台面板；依網址切換 /、/phone、/backoffice 版面）
+scripts/             generate_data.py、check_secrets.py、train_second_opinion.py、verify.ps1、run_bedrock.ps1、run_mock_lan.ps1
 tests/               pytest + Hypothesis；tests/properties/ 每條 Property 一個檔案
 docs/                Demo 腳本、Pitch 草稿、CloudShell 步驟、劇本審核清單、早上檢查清單
 ```

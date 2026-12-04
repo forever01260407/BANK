@@ -1,5 +1,5 @@
-# 一次跑完所有檢查，結果寫到 logs/verify.txt（UTF-8）。
-# 用法：powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify.ps1
+# Run all checks once; results go to logs/verify.txt (UTF-8). Keep this file ASCII-only.
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify.ps1
 $ErrorActionPreference = 'Continue'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 New-Item -ItemType Directory -Force logs | Out-Null

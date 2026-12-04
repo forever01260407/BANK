@@ -19,6 +19,8 @@ ACCESS_KEY_RE = re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{16}")
 SECRET_KEY_RE = re.compile(
     r"aws_secret_access_key\s*[=:]\s*[\"']?[A-Za-z0-9/+]{20,}", re.IGNORECASE
 )
+# Bedrock API 金鑰：bedrock-api-key- 後面接一長串 base64
+BEDROCK_API_KEY_RE = re.compile(r"bedrock-api-key-[A-Za-z0-9+/=_-]{40,}")
 
 
 def scan_text(text: str) -> list[tuple[int, str]]:
@@ -29,6 +31,8 @@ def scan_text(text: str) -> list[tuple[int, str]]:
             findings.append((lineno, "疑似 AWS Access Key"))
         if SECRET_KEY_RE.search(line):
             findings.append((lineno, "疑似 AWS Secret Access Key"))
+        if BEDROCK_API_KEY_RE.search(line):
+            findings.append((lineno, "疑似 Bedrock API 金鑰"))
     return findings
 
 

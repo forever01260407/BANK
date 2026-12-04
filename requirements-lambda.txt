@@ -1,0 +1,8 @@
+# Lambda 部署用套件（本機開發與測試請用 requirements.txt）。
+# 不放 lightgbm（Lambda 上沒有模型檔，第二意見顯示「模型未載入」）、
+# pytest、hypothesis、uvicorn，也不放 boto3（Lambda 執行環境內建）。
+# 版本與本機 .venv 相同。pydantic-core 是編譯過的套件，打包時要抓 Linux 版 wheel。
+fastapi==0.165.1
+starlette==1.10.0
+pydantic==2.14.4
+mangum==0.22.0

@@ -320,3 +320,21 @@ def test_factory_bedrock_label_with_model_id_does_not_print_secrets():
     assert label == "LLM：Bedrock（us-west-2，模型 ID 已設定）"
     assert "test-secret-value" not in label
     assert "test-model-id" not in label
+
+
+def test_bedrock_api_key_alone_counts_as_credentials():
+    # 主控台產生的「短期 API 金鑰」放在 AWS_BEARER_TOKEN_BEDROCK，不需要 Access Key
+    sent = []
+    env = {"BEDROCK_MODEL_ID": "test-model-id", "AWS_BEARER_TOKEN_BEDROCK": "fake-token-for-test"}
+
+    def fake_converse(**kwargs):
+        sent.append(kwargs)
+        return _tool_response(
+            {"reply": "好", "scam_type": "不確定", "stage": "", "guessed_next_step": "", "red_flags": [], "confidence": 0}
+        )
+
+    client = BedrockLLMClient(converse_fn=fake_converse, env=env)
+    assert client.has_credentials()
+    assert client.analyze(_req()).ok
+    assert len(sent) == 1
+    assert sent[0]["modelId"] == "test-model-id"

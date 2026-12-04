@@ -12,6 +12,12 @@
   （分數、等級、理由、是否進入對話、對話輪數、LLM 判斷、是否備援、使用者選擇）；
   165 只記命中的 ID，不保存使用者輸入或貼上的原文。
 
+- 轉接真人專員（任務 20；需求 25）：decision action「轉接真人專員」或 POST /api/conversation/handoff，
+  轉帳進入延後中（同延後 24 小時，不會送出），後台延後中清單標示「使用者要求真人專員」。
+- 三個網址（任務 21）：/ 桌面 Demo、/phone 手機版、/backoffice 銀行後台；共用同一個 session。
+- 分享密碼（任務 21）：環境變數 DEMO_PASSWORD 非空時，所有路徑都要 HTTP Basic 驗證
+  （使用者名稱不限，用 secrets.compare_digest 比對密碼）；未設定時不驗證。密碼絕不印出或寫入稽核。
+
 LLM 用戶端工廠：LLM_BACKEND 未設定或不是 bedrock 時一律用 Mock；
 bedrock 時用 ResilientLLMClient 包住 BedrockLLMClient，整個 app 共用一個實例（共用 1.2 秒節流）。
 稽核檔路徑、資料目錄與 LLM 用戶端都可注入，測試用暫存目錄與 Mock。
@@ -19,11 +25,15 @@ bedrock 時用 ResilientLLMClient 包住 BedrockLLMClient，整個 app 共用一
 
 from __future__ import annotations
 
+import base64
+import binascii
 import os
+import secrets
 from datetime import timedelta
 from typing import Any, Callable, Mapping, Optional
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.audit import AuditLogger
@@ -41,6 +51,7 @@ from app.delay import (
     PHASE_NO,
     PHASE_RECONFIRM,
     PHASE_YES,
+    SOURCE_HANDOFF,
     DelayError,
     DelayManager,
     DelayRecord,
@@ -78,6 +89,7 @@ from app.session import (
     SCREEN_DELAY_YES,
     SCREEN_DELAYED,
     SCREEN_DIALING,
+    SCREEN_HANDOFF,
     SCREEN_MEDIUM,
     SCREEN_RECONFIRM,
     SCREEN_SUCCESS,
@@ -129,6 +141,27 @@ def _norm_action(action: str) -> str:
     return action.replace(" ", "").replace("\u3000", "")
 
 
+INDEX_HTML = os.path.join(STATIC_DIR, "index.html")
+AUTH_REALM_HEADER = 'Basic realm="demo", charset="UTF-8"'
+
+
+def basic_auth_ok(header: Optional[str], expected_password: bytes) -> bool:
+    """HTTP Basic 驗證：使用者名稱不限，只用 secrets.compare_digest 比對密碼。"""
+    if not header:
+        return False
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "basic" or not token.strip():
+        return False
+    try:
+        decoded = base64.b64decode(token.strip(), validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    _, sep, password = decoded.partition(b":")
+    if not sep:
+        return False
+    return secrets.compare_digest(password, expected_password)
+
+
 def create_app(
     audit_path: Optional[str] = None,
     data_dir: str = "data",
@@ -136,8 +169,29 @@ def create_app(
     llm_factory: Optional[LLMFactory] = None,
     line_matcher: Optional[LineIdMatcher] = None,
     second_opinion_model: Optional[SecondOpinionModel] = None,
+    demo_password: Optional[str] = None,
 ) -> FastAPI:
     app = FastAPI(title="轉帳前詐騙守門員")
+
+    # 分享密碼：DEMO_PASSWORD 非空時，每個路徑都要 HTTP Basic 驗證；未設定時不驗證。
+    # 密碼只留在記憶體裡比對，不印出、不寫進稽核或回應。
+    password = os.environ.get("DEMO_PASSWORD", "") if demo_password is None else demo_password
+    if password:
+        expected_password = password.encode("utf-8")
+
+        @app.middleware("http")
+        async def _require_demo_password(request: Request, call_next: Callable[..., Any]) -> Any:
+            if basic_auth_ok(request.headers.get("authorization"), expected_password):
+                return await call_next(request)
+            return PlainTextResponse(
+                "需要密碼才能開啟這個 Demo",
+                status_code=401,
+                headers={"WWW-Authenticate": AUTH_REALM_HEADER},
+            )
+
+        _safe_print("Demo 密碼保護：已啟用（HTTP Basic，使用者名稱不限）")
+    else:
+        _safe_print("Demo 密碼保護：未啟用（DEMO_PASSWORD 未設定）")
 
     session = SessionState()
     store = DataStore(data_dir)
@@ -229,6 +283,9 @@ def create_app(
         """延後中的轉帳依子階段對應的手機畫面。"""
         if rec is None:
             return SCREEN_DELAYED
+        if rec.handoff_pending:
+            # 使用者要求真人專員、專員還沒來電：停在轉接畫面（需求 25.3）
+            return SCREEN_HANDOFF
         return _PHASE_SCREENS.get(rec.phase, SCREEN_DELAYED)
 
     def _paste_state() -> dict[str, Any]:
@@ -476,6 +533,28 @@ def create_app(
             "scam_type": conv.current_scam_type if conv is not None else "不確定",
             "guessed_next_step": conv.guessed_next_step if conv is not None else None,
         }
+
+    def _request_handoff() -> DelayRecord:
+        """「轉接真人專員」（需求 25）：同延後 24 小時進入延後中，絕不送出；已擋下不適用。"""
+        t = session.transfer
+        if t is None:
+            raise HTTPException(status_code=400, detail="目前沒有待處理的轉帳")
+        if t.status == STATUS_BLOCKED:
+            raise HTTPException(status_code=409, detail="這筆轉帳已被擋下，不適用轉接真人專員")
+        if t.status in (STATUS_SENT, STATUS_CANCELLED):
+            raise HTTPException(status_code=409, detail=f"這筆轉帳已經{t.status}")
+        if t.status == "" and (
+            _level() != "HIGH"
+            or session.conversation is None
+            or session.screen != SCREEN_CONVERSATION
+        ):
+            raise HTTPException(status_code=409, detail="目前不在一分鐘對話中")
+        conv = session.conversation
+        stage = (conv.current_stage or None) if conv is not None else None
+        rec = _delay_call(lambda: delays.request_handoff(t, stage=stage, **_delay_inputs()))
+        session.screen = _delay_screen(rec)
+        session.last_choice = SOURCE_HANDOFF
+        return rec
 
     def _delay_response(extra: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         out = {
@@ -816,6 +895,10 @@ def create_app(
             session.screen = _delay_screen(rec)
             session.last_choice = "延後 24 小時"
 
+        elif action == SOURCE_HANDOFF:
+            # 一分鐘對話按「轉接真人專員」→ 延後中 + 轉接畫面（需求 25）
+            _request_handoff()
+
         elif action == "撥打165":
             if transfer is None:
                 session.screen = SCREEN_DIALING
@@ -855,6 +938,12 @@ def create_app(
             "transfer": _transfer_payload(),
             "conversation": _conversation_payload(),
         }
+
+    @app.post("/api/conversation/handoff")
+    def conversation_handoff() -> dict[str, Any]:
+        """「轉接真人專員」的專用端點，行為與 decision action「轉接真人專員」相同（需求 25）。"""
+        _request_handoff()
+        return _delay_response({"conversation": _conversation_payload()})
 
     # -- 延後 24 小時：快轉、24 小時後確認、取消（任務 10.3）--------------------
 
@@ -938,6 +1027,23 @@ def create_app(
     @app.get("/api/state")
     def get_state() -> dict[str, Any]:
         return _state_payload()
+
+    # -- 三個網址：/phone、/backoffice 回傳同一份 index.html，由 app.js 依路徑選版面 ------
+
+    def _index_response() -> FileResponse:
+        if not os.path.isfile(INDEX_HTML):
+            raise HTTPException(status_code=404, detail="找不到網頁檔案")
+        return FileResponse(INDEX_HTML, media_type="text/html; charset=utf-8")
+
+    @app.get("/phone", include_in_schema=False)
+    @app.get("/phone/", include_in_schema=False)
+    def phone_view() -> FileResponse:
+        return _index_response()
+
+    @app.get("/backoffice", include_in_schema=False)
+    @app.get("/backoffice/", include_in_schema=False)
+    def backoffice_view() -> FileResponse:
+        return _index_response()
 
     if os.path.isdir(STATIC_DIR):
         app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

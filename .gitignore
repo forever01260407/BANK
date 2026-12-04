@@ -12,6 +12,10 @@ data/raw/
 # 訓練好的模型檔（不進 git）
 models/
 
+# Lambda 打包產物
+build/
+lambda.zip
+
 # Python
 __pycache__/
 *.py[cod]

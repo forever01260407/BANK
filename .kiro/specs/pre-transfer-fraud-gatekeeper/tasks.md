@@ -648,6 +648,79 @@ tests/      conftest.py、流程與單元測試；tests/properties/ 每條 Prope
   - 手動驗證：彩排結束時，B 以真實 Bedrock 跑完一次且畫面與 Mock 版流程一致；備援演練成功；終端機紀錄中相鄰兩次 Bedrock 請求間隔都不小於 1.2 秒
   - _Requirements: 21.1, 21.2, 21.3, 21.6, 21.7, 23.1, 23.5, 23.6, 12.2, 12.5_
 
+- [x] 20. 使用者主動轉接真人專員（context.md 第 17 節第 6 點）
+  - [x] 20.1 延後管理器與 API
+    - `app/delay.py`：`DelayManager.request_handoff(transfer, reasons, scam_type, guessed_next_step, stage)`：尚未決定 → `delay(source="轉接真人專員")`（確認時間 +24 小時、自動取消時間 +48 小時）；已是延後中 → 維持原本期限；已擋下／已送出／已取消 → `DelayError`。記下要求當下的詐騙類型、階段、猜測的下一步，寫一筆 `handoff_request` 稽核（需求 20.2 欄位由 API 層的 context 補上）
+    - `DelayRecord` 新增 `handoff_requested` 等欄位；`to_payload()` 多 `handoff_requested`、`handoff_label`（「使用者要求真人專員」）、`handoff`（詐騙類型、階段、猜測的下一步或「無」、是否還在等專員）
+    - `app/main.py`：decision action「轉接真人專員」與 `POST /api/conversation/handoff`（行為相同）；只在一分鐘對話中（或已是延後中）接受，其他情況 409；新畫面代碼 `handoff`，專員還沒來電前延後中的畫面都是轉接畫面，撥打關懷電話後換成來電驗證畫面，記錄結果後回到延後中畫面
+    - 負責人：茂杰
+    - 手動驗證：`pytest tests/test_flow_handoff.py -q` 通過
+    - _Requirements: 25.2, 25.4, 25.5, 25.7, 25.8, 25.9_
+
+  - [x] 20.2 手機畫面與後台
+    - 一分鐘對話標題列右側加「轉接真人專員」次要按鈕（不是三個大按鈕之一）
+    - 轉接畫面：「正在為你轉接示範銀行反詐專員」「這筆轉帳已暫停，不會送出。」，按鈕「取消這筆轉帳」「撥打 165」
+    - 後台延後中清單：該筆顯示「使用者要求真人專員」標示，附「AI 已整理給專員」的詐騙類型、階段、猜測的下一步；既有「撥打關懷電話」流程不變
+    - 負責人：茂杰
+    - 手動驗證：情境 B →「確認轉帳」→ 送出建議回覆 →「轉接真人專員」，手機出現轉接畫面，後台延後中清單有標示與 AI 判斷；後台按「撥打關懷電話」，手機換成來電驗證畫面；記錄結果後手機回到延後中畫面
+    - _Requirements: 25.1, 25.3, 25.6, 25.7_
+
+  - [x] 20.3 撰寫轉接真人專員的流程測試
+    - 檔案：`tests/test_flow_handoff.py`；B → 確認 → 回覆 → 轉接 → 延後中（期限同延後 24 小時）、後台標示與 AI 判斷、關懷電話可用、從未送出；`handoff_request` 稽核欄位；已是延後中時期限不變；D（已擋下）、A（已送出）、C（中風險）與沒有轉帳時拒絕
+    - 負責人：茂杰
+    - 手動驗證：`pytest tests/test_flow_handoff.py -v` 全部通過
+    - _Requirements: 25.2, 25.4, 25.5, 25.6, 25.7, 25.8, 25.9_
+
+- [ ] 21. 介面改版、三個網址與分享密碼
+  - [x] 21.1 介面改版（只改外觀與排版，不改流程）
+    - `static/style.css` 改用 CSS 變數：主色深藍 #0B3B5C、強調色青綠 #12A39A、背景 #F3F5F8、白色圓角卡片（16px）；字型 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui；輸入框 48px、主要按鈕 52px；等級膠囊 LOW #1E9E5A、MEDIUM #E6A100、HIGH #D93B3B、BLOCK #8E1B1B
+    - 手機：頂部列（示範銀行與模擬時間）、轉出帳戶卡、金額千分位、聊天氣泡（AI 在左含頭像、使用者在右）、三個大按鈕固定在底部、「我已確認，仍要轉帳」小字連結、「貼上對方傳的訊息」可展開
+    - Demo 控制列：分組的情境按鈕、通話中開關、建議回覆、「老師」訊息、快轉 24 小時與一行提示
+    - 後台：頂部列（分數、等級、轉帳狀態、最後決定），下方卡片：評分理由、一分鐘對話分析、165 紅旗、延後中清單與專員關懷、模型第二意見，每張卡片都有空狀態文字
+    - 不使用外部 CDN、網路字型或框架；`app.js` 用到的 ID 都保留
+    - 負責人：茂杰
+    - 手動驗證：在 Demo 機的投影解析度下跑完 A–D，三個大按鈕從對話一開始就看得到；Ctrl+F 搜尋真實銀行名稱找不到
+    - _Requirements: 6.1, 10.4, 10.5, 18.1, 24.1, 24.2, 24.3, 24.4, 24.5, 24.6_
+
+  - [x] 21.2 三個網址
+    - `app/main.py`：`GET /phone`、`GET /backoffice` 回傳 `static/index.html`（在 static mount 之前註冊）
+    - `index.html` 開頭依網址（或 `?view=phone|backoffice|desktop`）設定版面：`/` 桌面 Demo（三區並排，窄螢幕改為上下排）；`/phone` 只有手機 App、全螢幕、沒有假外框，支援 safe-area，底部可收合的「Demo 控制」抽屜；`/backoffice` 只有後台，手機上也能看
+    - 三個版面共用同一個 session 與每秒輪詢，大家看到同一個即時狀態
+    - 負責人：茂杰
+    - 手動驗證：開三個分頁 `/`、`/phone`、`/backoffice`，在 `/phone` 的抽屜按「情境 B」並確認轉帳，另外兩頁 2 秒內同步
+    - _Requirements: 18.6_
+
+  - [x] 21.3 撰寫三個網址的測試
+    - 檔案：`tests/test_views_auth.py`；`/`、`/phone`、`/backoffice` 都回傳 200 HTML
+    - 負責人：茂杰
+    - 手動驗證：`pytest tests/test_views_auth.py -q` 通過
+
+  - [x] 21.4 選用的分享密碼 `DEMO_PASSWORD`
+    - 非空時所有路徑都要 HTTP Basic（使用者名稱不限，`secrets.compare_digest` 比對密碼）；未設定或空字串時不驗證；密碼不印出、不寫稽核
+    - `.env.example` 加 `DEMO_PASSWORD=` 與說明；`tests/conftest.py` 預設清掉 `DEMO_PASSWORD`，讓測試不受開發機設定影響
+    - 負責人：茂杰
+    - 手動驗證：`.env` 設 `DEMO_PASSWORD` 後用 `scripts\run_mock_lan.ps1` 啟動，瀏覽器跳出密碼框；輸錯被拒、輸對可以開
+    - _Requirements: 23.1, 23.3_
+
+  - [x] 21.5 撰寫分享密碼的測試
+    - 檔案：`tests/test_views_auth.py`；未設定 → 200；設定後沒帶密碼 → 401、正確密碼 → 200、錯誤密碼 → 401
+    - 負責人：茂杰
+    - 手動驗證：`pytest tests/test_views_auth.py -q` 通過
+
+  - [x] 21.6 啟動腳本的 `-Lan` 選項
+    - `scripts/run_bedrock.ps1` 加 `-Lan`（`--host 0.0.0.0`）並印出區網網址；新增 `scripts/run_mock_lan.ps1`（`LLM_BACKEND=mock`）；`-Lan` 且沒有 `DEMO_PASSWORD` 時印出警告；字串只用 ASCII（Windows PowerShell 5.1 以 ANSI 讀檔）
+    - 負責人：茂杰
+    - 手動驗證：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run_mock_lan.ps1 -Lan` 印出 `http://<IP>:8000/phone` 與警告（沒設密碼時）
+
+  - [x] 21.7 README 與 Demo 腳本
+    - README 加「用手機開 Demo（同一個 Wi-Fi）」「三個網址」「DEMO_PASSWORD」；`docs/demo-script.md` 的 B 流程補上按鈕位置與「轉接真人專員」
+    - 負責人：茂杰
+
+  - [ ] 21.8 （人工任務）用真的手機在同一個 Wi-Fi 驗證
+    - 筆電用 `-Lan` 啟動，手機開 `/phone`、隊友開 `/backoffice`；確認手機上三個大按鈕在底部、輸入框不被鍵盤蓋住、iPhone 瀏海與底部橫條不擋到內容；比賽現場 Wi-Fi 若擋裝置互連，改用手機熱點
+    - 負責人：茂杰（Demo 機）、永恆（驗收）
+    - 手動驗證：手機與後台同步顯示 B 的完整流程
+
 ## Notes
 
 - 標 `*` 的子任務是選做的測試任務，可以為了先讓 Demo 跑通而略過；四筆情境的驗收測試（3.2、5.3、10.7、12.10、15.2）不標選做。
@@ -707,7 +780,11 @@ tests/      conftest.py、流程與單元測試；tests/properties/ 每條 Prope
     { "id": 26, "tasks": ["17.1", "17.2", "17.4"] },
     { "id": 27, "tasks": ["17.3"] },
     { "id": 28, "tasks": ["18"] },
-    { "id": 29, "tasks": ["19"] }
+    { "id": 29, "tasks": ["19"] },
+    { "id": 30, "tasks": ["20.1", "21.1", "21.4"] },
+    { "id": 31, "tasks": ["20.2", "20.3", "21.2", "21.5", "21.6"] },
+    { "id": 32, "tasks": ["21.3", "21.7"] },
+    { "id": 33, "tasks": ["21.8"] }
   ]
 }
 ```

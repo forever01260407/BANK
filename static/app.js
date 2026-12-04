@@ -16,7 +16,11 @@ const SCREENS = [
   "delay_reconfirm",
   "auto_cancelled",
   "care_call",
+  "handoff",
 ];
+
+// 版面：index.html 開頭的小程式依網址設定 data-view（desktop／phone／backoffice）
+const VIEW = document.documentElement.getAttribute("data-view") || "desktop";
 
 // 「輸入中」至少顯示的時間（毫秒），Mock 回應很快時也看得到提示
 const MIN_TYPING_MS = 700;
@@ -64,16 +68,42 @@ function showScreen(code) {
   });
 }
 
+// 上一次套用到輸入框的伺服器表單內容。只有伺服器的表單內容改變時（例如按情境按鈕）
+// 才覆寫輸入框；每秒輪詢若內容沒變，就保留使用者正在輸入的文字。
+let appliedFormKey = null;
+
+// 金額加上千分位（例如 150000 → 150,000）
+function fmtAmount(value) {
+  const n = Number(value);
+  if (!isFinite(n)) return "";
+  return n.toLocaleString("zh-TW");
+}
+
+// 從輸入框取出金額：去掉千分位與其他非數字字元
+function parseAmount(text) {
+  const digits = String(text || "").replace(/[^\d]/g, "");
+  return digits ? parseInt(digits, 10) : NaN;
+}
+
 function renderForm(state) {
-  // 只有在表單畫面時才覆寫輸入框，避免打字時被輪詢蓋掉
-  if (state.screen === "transfer_form") {
-    const to = document.getElementById("f-to");
-    const amt = document.getElementById("f-amount");
-    const pur = document.getElementById("f-purpose");
-    if (document.activeElement !== to) to.value = state.form.to_account || "";
-    if (document.activeElement !== amt) amt.value = state.form.amount || "";
-    if (document.activeElement !== pur) pur.value = state.form.purpose || "";
-  }
+  document.getElementById("from-owner").textContent = state.owner || "請先在 Demo 控制選擇情境";
+  if (state.screen !== "transfer_form") return;
+  const form = state.form || {};
+  const key = JSON.stringify([form.to_account || "", form.amount || "", form.purpose || ""]);
+  if (key === appliedFormKey) return;
+  appliedFormKey = key;
+  document.getElementById("f-to").value = form.to_account || "";
+  document.getElementById("f-amount").value = form.amount ? fmtAmount(form.amount) : "";
+  document.getElementById("f-purpose").value = form.purpose || "";
+}
+
+// 空狀態文字（後台各卡片沒有資料時）
+function setEmpty(box, text) {
+  box.innerHTML = "";
+  const div = document.createElement("div");
+  div.className = "empty";
+  div.textContent = text;
+  box.appendChild(div);
 }
 
 function textOr(value, fallback) {
@@ -87,11 +117,11 @@ function fmtTime(iso) {
 }
 
 // 後台「每輪分析」：使用 GET /api/state 的 back_office.analysis.turns（任務 13.1）
-function renderTurns(rows) {
+function renderTurns(rows, entered) {
   const box = document.getElementById("bo-turns");
   box.innerHTML = "";
   if (!rows || !rows.length) {
-    box.textContent = "—";
+    setEmpty(box, entered ? "使用者還沒有回覆" : "尚未進入一分鐘對話");
     return;
   }
   rows.forEach((t) => {
@@ -137,8 +167,8 @@ function renderRules(risk) {
   const rules = risk ? risk.rules || [] : [];
   if (!rules.length) {
     const li = document.createElement("li");
-    li.className = "muted";
-    li.textContent = risk ? "沒有命中任何規則" : "—";
+    li.className = "empty";
+    li.textContent = risk ? "沒有命中任何規則" : "尚未評分（按下「確認轉帳」後顯示）";
     ul.appendChild(li);
     return;
   }
@@ -160,7 +190,7 @@ function renderSecondOpinion(so) {
   const box = document.getElementById("bo-so");
   box.innerHTML = "";
   if (!so) {
-    box.textContent = "—（按下「確認轉帳」後顯示）";
+    setEmpty(box, "按下「確認轉帳」後顯示");
     return;
   }
   if (!so.available) {
@@ -226,7 +256,7 @@ function renderCareLog(calls) {
   const box = document.getElementById("bo-care-log");
   box.innerHTML = "";
   if (!calls || !calls.length) {
-    box.textContent = "—";
+    setEmpty(box, "尚無關懷電話紀錄");
     return;
   }
   calls.forEach((c) => {
@@ -242,13 +272,13 @@ function render165(state) {
   document.getElementById("bo-paste-count").textContent = state.conversation
     ? state.paste_count + " / " + state.conversation.paste_limit
     : "—";
-  const key = JSON.stringify(hits);
+  const key = JSON.stringify(hits) + (state.conversation ? "|conv" : "");
   if (key === last165Key) return;
   last165Key = key;
   const box = document.getElementById("bo-165");
   box.innerHTML = "";
   if (!hits.length) {
-    box.textContent = "—";
+    setEmpty(box, state.conversation ? "尚無 165 命中（使用者貼上訊息後才會比對）" : "尚無 165 命中");
     return;
   }
   hits.forEach((h) => {
@@ -276,17 +306,52 @@ function renderDelayedList(state) {
   const box = document.getElementById("bo-delayed");
   box.innerHTML = "";
   if (!list.length) {
-    box.textContent = "—";
+    setEmpty(box, "目前沒有延後中的轉帳");
     return;
   }
   list.forEach((d) => {
     const card = document.createElement("div");
-    card.className = "bo-delay-card";
+    card.className = "bo-delay-card" + (d.handoff_requested ? " handoff" : "");
 
     const head = document.createElement("div");
     head.className = "bo-turn-head";
-    head.textContent = d.to_account + " ・ " + Number(d.amount).toLocaleString("zh-TW") + " 元";
+    const headText = document.createElement("span");
+    headText.textContent = d.to_account + " ・ " + fmtAmount(d.amount) + " 元";
+    head.appendChild(headText);
+    if (d.handoff_requested) {
+      const tag = document.createElement("span");
+      tag.className = "tag-handoff";
+      tag.textContent = d.handoff_label || "使用者要求真人專員";
+      head.appendChild(tag);
+    }
     card.appendChild(head);
+
+    // 轉接真人專員（需求 25）：附上 AI 已整理的詐騙類型、階段與猜測的下一步
+    if (d.handoff) {
+      const hb = document.createElement("div");
+      hb.className = "handoff-box";
+      const ht = document.createElement("div");
+      ht.className = "handoff-box-title";
+      ht.textContent = "AI 已整理給專員";
+      hb.appendChild(ht);
+      [
+        ["詐騙類型", textOr(d.handoff.scam_type, "不確定")],
+        ["階段", textOr(d.handoff.stage, "無")],
+        ["猜測的下一步", textOr(d.handoff.guessed_next_step, "無")],
+      ].forEach(([label, value]) => {
+        const line = document.createElement("div");
+        line.className = "bo-turn-line";
+        line.textContent = label + "：" + value;
+        hb.appendChild(line);
+      });
+      if (d.handoff.pending) {
+        const wait = document.createElement("div");
+        wait.className = "handoff-wait";
+        wait.textContent = "使用者正在等待專員，請按「撥打關懷電話」接手";
+        hb.appendChild(wait);
+      }
+      card.appendChild(hb);
+    }
 
     const lines = [
       ["詐騙類型", textOr(d.scam_type, "—")],
@@ -390,16 +455,31 @@ function renderBackOffice(state) {
     });
   }
 
+  if (risk && !risk.reasons.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "沒有任何理由（低風險直接放行）";
+    reasonsEl.appendChild(li);
+  } else if (!risk) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "尚未評分";
+    reasonsEl.appendChild(li);
+  }
+
   const final = bo.final_decision || {};
   document.getElementById("bo-final").textContent = textOr(final.choice_label, "—");
-  document.getElementById("bo-status").textContent = textOr(final.status_label, "—");
+  const statusEl = document.getElementById("bo-status");
+  const statusText = textOr(final.status_label, "—");
+  statusEl.textContent = statusText;
+  statusEl.setAttribute("data-status", statusText);
 
   const an = bo.analysis || {};
   document.getElementById("bo-rounds").textContent = an.entered ? an.rounds + " / " + an.max_rounds : "未進入對話";
   document.getElementById("bo-scam-type").textContent = an.entered ? textOr(an.current_scam_type, "—") : "—";
   document.getElementById("bo-stage").textContent = an.entered ? textOr(an.current_stage, "—") : "—";
   document.getElementById("bo-guess").textContent = an.entered ? textOr(an.guessed_next_step, "無") : "—";
-  renderTurns(an.turns || []);
+  renderTurns(an.turns || [], !!an.entered);
   render165(state);
   renderDelayedList(state);
   renderCareLog(bo.care_calls || []);
@@ -431,13 +511,30 @@ function renderConversation(state) {
     lastChatKey = key;
     log.innerHTML = "";
     messages.forEach((m) => {
+      const isUser = m.role === "user";
+      const row = document.createElement("div");
+      row.className = "msg-row " + (isUser ? "from-user" : "from-ai");
+      if (!isUser) {
+        const avatar = document.createElement("div");
+        avatar.className = "avatar";
+        avatar.textContent = "AI";
+        row.appendChild(avatar);
+      }
+      const col = document.createElement("div");
+      col.className = "msg-col";
+      const label = document.createElement("div");
+      label.className = "msg-label";
+      label.textContent = isUser ? (m.kind === "paste" ? "你貼上的訊息" : "你") : "示範銀行 防詐小幫手";
+      col.appendChild(label);
       const b = document.createElement("div");
-      let cls = "bubble " + (m.role === "user" ? "user" : "assistant");
+      let cls = "bubble " + (isUser ? "user" : "assistant");
       if (m.kind === "paste") cls += " paste";
       if (m.hit_165) cls += " hit";
       b.className = cls;
-      b.textContent = m.kind === "paste" ? "【貼上的訊息】" + m.text : m.text;
-      log.appendChild(b);
+      b.textContent = m.text;
+      col.appendChild(b);
+      row.appendChild(col);
+      log.appendChild(row);
     });
     log.scrollTop = log.scrollHeight;
   }
@@ -495,12 +592,15 @@ function render(state) {
   document.getElementById("cur-time").textContent = state.sim_time
     ? state.sim_time.replace("T", " ")
     : "—";
-  // 手機狀態列顯示模擬時間的時:分
+  // 手機頂部列顯示模擬時間的 月/日 時:分
   document.getElementById("phone-clock").textContent = state.sim_time
-    ? String(state.sim_time).slice(11, 16)
+    ? String(state.sim_time).slice(5, 10).replace("-", "/") + " " + String(state.sim_time).slice(11, 16)
     : "--:--";
   document.getElementById("call-toggle").checked = !!state.call_on;
   document.getElementById("llm-backend").textContent = state.llm_backend || "—";
+  document.querySelectorAll(".scn-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.scenario === state.scenario_id);
+  });
 
   renderForm(state);
   renderMediumCard(state);
@@ -511,8 +611,9 @@ function render(state) {
 
   const sub = document.getElementById("success-sub");
   if (state.transfer) {
-    const amount = Number(state.transfer.amount).toLocaleString("zh-TW");
-    sub.textContent = "已轉出 " + amount + " 元。";
+    const amount = fmtAmount(state.transfer.amount);
+    sub.textContent = "已轉出 " + amount + " 元到 " + state.transfer.to_account + "。";
+    document.getElementById("success-amount").textContent = "NT$ " + amount;
     const confirmText =
       "將轉出 " + amount + " 元到 " + state.transfer.to_account + "。這是你的決定，我們尊重你。";
     document.getElementById("reconfirm-sub").textContent = confirmText;
@@ -559,12 +660,36 @@ function bindEnter(inputId, kind) {
   });
 }
 
+// /phone 的「Demo 控制」抽屜
+function setDrawer(open) {
+  const bar = document.getElementById("control-bar");
+  bar.classList.toggle("open", open);
+  document.getElementById("drawer-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+function closeDrawerOnPhone() {
+  if (VIEW === "phone") setDrawer(false);
+}
+
 function bind() {
+  document.getElementById("drawer-toggle").addEventListener("click", () => {
+    setDrawer(!document.getElementById("control-bar").classList.contains("open"));
+  });
+
   document.querySelectorAll(".scn-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       await api("/api/scenario/" + btn.dataset.scenario);
+      appliedFormKey = null; // 重按同一個情境也要把表單重新帶入
+      closeDrawerOnPhone();
       await refresh();
     });
+  });
+
+  // 金額輸入框：輸入時自動加上千分位
+  const amountInput = document.getElementById("f-amount");
+  amountInput.addEventListener("input", () => {
+    const n = parseAmount(amountInput.value);
+    amountInput.value = isNaN(n) ? "" : fmtAmount(n);
   });
 
   document.getElementById("call-toggle").addEventListener("change", async (e) => {
@@ -575,7 +700,7 @@ function bind() {
   document.getElementById("btn-confirm").addEventListener("click", async () => {
     const body = {
       to_account: document.getElementById("f-to").value,
-      amount: parseInt(document.getElementById("f-amount").value, 10),
+      amount: parseAmount(document.getElementById("f-amount").value),
       purpose: document.getElementById("f-purpose").value,
     };
     await api("/api/transfer/confirm", body);
@@ -608,6 +733,7 @@ function bind() {
   // Demo 控制列：快轉 24 小時
   document.getElementById("btn-ff").addEventListener("click", async () => {
     await api("/api/delay/fast-forward");
+    closeDrawerOnPhone();
     await refresh();
   });
 
@@ -617,6 +743,7 @@ function bind() {
       const input = document.getElementById("chat-input");
       if (input.disabled) return;
       input.value = btn.dataset.suggest;
+      closeDrawerOnPhone();
       input.focus();
     });
   });
@@ -626,7 +753,9 @@ function bind() {
     btn.addEventListener("click", () => {
       const input = document.getElementById("paste-input");
       if (input.disabled) return;
+      document.getElementById("paste-entry").open = true; // 展開「貼上對方傳的訊息」
       input.value = btn.dataset.paste;
+      closeDrawerOnPhone();
       input.focus();
     });
   });

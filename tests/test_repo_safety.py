@@ -55,3 +55,9 @@ def test_scan_ignores_docs_and_test_code_mentions():
     code_line = 'fake = "aws_secret_access_key=" + "x" * 24'
     placeholder = "AWS_SECRET_ACCESS_KEY=<你的金鑰>"
     assert scan_text(f"{doc_line}\n{code_line}\n{placeholder}\n") == []
+
+
+def test_scan_detects_bedrock_api_key_built_at_runtime():
+    fake_key = "bedrock-api-key-" + "Q" * 60  # 執行時才組出
+    findings = scan_text(f"AWS_BEARER_TOKEN_BEDROCK={fake_key}")
+    assert findings, "應偵測到疑似 Bedrock API 金鑰"

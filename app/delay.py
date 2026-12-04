@@ -12,6 +12,9 @@
 - tick_auto_cancel()：模擬時間到達自動取消時間且沒有最後決定時改為已取消；絕不自動送出。
 - start_care_call()／record_care_call()：專員關懷電話；結果只接受三種，「已接通、確認是詐騙」
   維持延後中並設 agent_confirmed_scam。專員沒有任何送出轉帳的操作。
+- request_handoff()：使用者在一分鐘對話按「轉接真人專員」（需求 25）。跟延後 24 小時一樣
+  進入延後中（已是延後中時維持原本期限；已擋下不適用），並記下 AI 當下的詐騙類型、階段與
+  猜測的下一步，讓後台延後中清單標示「使用者要求真人專員」。
 
 時間只取自 SimClock。每次狀態變更（與被拒絕的操作）都寫一筆稽核。
 """
@@ -78,6 +81,13 @@ GO_BACK = "返回"
 
 SOURCE_DELAY = "延後24小時"
 SOURCE_CALL_165 = "撥打165"
+SOURCE_HANDOFF = "轉接真人專員"
+
+# --- 轉接真人專員（需求 25）-------------------------------------------------------
+
+HANDOFF_TAG = "使用者要求真人專員"
+HANDOFF_TITLE = "正在為你轉接示範銀行反詐專員"
+HANDOFF_BODY = "這筆轉帳已暫停，不會送出。"
 
 _SEPARATORS = "、，, 　"
 
@@ -120,6 +130,34 @@ class DelayRecord:
     care_call_active: bool = False
     care_calls: list[dict[str, Any]] = field(default_factory=list)
     auto_cancelled: bool = False
+    # 轉接真人專員（需求 25）：使用者主動要求時，記下 AI 當下整理的判斷給專員看
+    handoff_requested: bool = False
+    handoff_at: Optional[datetime] = None
+    handoff_scam_type: Optional[str] = None
+    handoff_stage: Optional[str] = None
+    handoff_guess: Optional[str] = None
+
+    @property
+    def handoff_pending(self) -> bool:
+        """使用者要求真人專員、專員還沒打過關懷電話（手機停在轉接畫面）。"""
+        return (
+            self.handoff_requested
+            and self.phase == PHASE_WAITING
+            and not self.care_call_active
+            and not self.care_calls
+        )
+
+    def handoff_payload(self) -> Optional[dict[str, Any]]:
+        if not self.handoff_requested:
+            return None
+        return {
+            "tag": HANDOFF_TAG,
+            "requested_at": self.handoff_at.isoformat() if self.handoff_at else None,
+            "scam_type": self.handoff_scam_type or "不確定",
+            "stage": self.handoff_stage or "無",
+            "guessed_next_step": self.handoff_guess or "無",
+            "pending": self.handoff_pending,
+        }
 
     @property
     def transfer(self) -> Transfer:
@@ -168,6 +206,11 @@ class DelayRecord:
             "yes_title": yes_title,
             "yes_body": yes_body,
             "auto_cancel_message": AUTO_CANCEL_MESSAGE if self.auto_cancelled else None,
+            "handoff_requested": self.handoff_requested,
+            "handoff_label": HANDOFF_TAG if self.handoff_requested else None,
+            "handoff": self.handoff_payload(),
+            "handoff_title": HANDOFF_TITLE,
+            "handoff_body": HANDOFF_BODY,
         }
 
 
@@ -302,6 +345,35 @@ class DelayManager:
             return transfer.status
         self._log("call_165", transfer, user_choice=SOURCE_CALL_165)
         return transfer.status
+
+    # -- 轉接真人專員（需求 25）----------------------------------------------
+
+    def request_handoff(
+        self,
+        transfer: Transfer,
+        reasons: Optional[list[str]] = None,
+        scam_type: Optional[str] = None,
+        guessed_next_step: Optional[str] = None,
+        stage: Optional[str] = None,
+    ) -> DelayRecord:
+        """使用者要求真人專員：跟延後 24 小時一樣進入延後中，絕不送出。
+
+        尚未決定的轉帳 → delay()（確認時間 +24 小時、自動取消時間 +48 小時）；
+        已是延後中 → 維持原本的兩個時間；已擋下、已送出、已取消 → 拒絕（DelayError）。
+        記下 AI 當下的詐騙類型、階段與猜測的下一步，並寫一筆 handoff_request 稽核。
+        """
+        if transfer.status == STATUS_BLOCKED:
+            raise self._reject(transfer, SOURCE_HANDOFF, "這筆轉帳已被擋下，不適用轉接真人專員")
+        rec = self.delay(transfer, reasons, scam_type, guessed_next_step, source=SOURCE_HANDOFF)
+        if rec is None:  # pragma: no cover - 已擋下在上面就拒絕了
+            raise DelayError("這筆轉帳已被擋下，不適用轉接真人專員")
+        rec.handoff_requested = True
+        rec.handoff_at = self.clock.now()
+        rec.handoff_scam_type = scam_type or "不確定"
+        rec.handoff_stage = (stage or "").strip() or None
+        rec.handoff_guess = _clean_guess(guessed_next_step)
+        self._log("handoff_request", transfer, user_choice=SOURCE_HANDOFF)
+        return rec
 
     # -- 使用者取消 ---------------------------------------------------------
 

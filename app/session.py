@@ -26,6 +26,7 @@ SCREEN_DELAY_NO = "delay_no"  # 答「沒有」：取消轉帳／仍要轉帳
 SCREEN_DELAY_RECONFIRM = "delay_reconfirm"  # 答「沒有」→「仍要轉帳」後的再確認
 SCREEN_AUTO_CANCELLED = "auto_cancelled"  # 48 小時自動取消
 SCREEN_CARE_CALL = "care_call"  # 專員關懷電話的 App 內來電驗證畫面
+SCREEN_HANDOFF = "handoff"  # 使用者要求真人專員：「正在為你轉接示範銀行反詐專員」
 
 
 class SessionState:

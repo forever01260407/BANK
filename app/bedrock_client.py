@@ -31,6 +31,7 @@ from app.llm_client import (
 )
 
 BEDROCK_REGION = "us-west-2"
+BEARER_TOKEN_ENV = "AWS_BEARER_TOKEN_BEDROCK"  # Bedrock API 金鑰（主控台「短期 API 金鑰」）
 MIN_INTERVAL_S = 1.2  # 相鄰兩次請求開始時間的最小間隔（需求 21.3）
 PER_ATTEMPT_TIMEOUT_S = 10  # 每次請求的連線與讀取逾時（需求 21.10）
 MAX_RETRIES = 2  # 每則訊息最多重試 2 次，合計最多 3 次請求（需求 21.4、21.12）
@@ -224,7 +225,13 @@ class BedrockLLMClient:
     def _env_value(self, name: str) -> str:
         return (self._env.get(name, "") or "").strip()
 
+    def has_bearer_token(self) -> bool:
+        """Bedrock API 金鑰（短期或長期），放在環境變數 AWS_BEARER_TOKEN_BEDROCK。"""
+        return bool(self._env_value(BEARER_TOKEN_ENV))
+
     def has_credentials(self) -> bool:
+        if self.has_bearer_token():
+            return True
         return bool(self._env_value("AWS_ACCESS_KEY_ID") and self._env_value("AWS_SECRET_ACCESS_KEY"))
 
     def _get_converse_fn(self) -> Callable[..., Any]:
@@ -232,14 +239,18 @@ class BedrockLLMClient:
             import boto3
             from botocore.config import Config
 
-            session_kwargs: dict[str, Any] = {
-                "aws_access_key_id": self._env_value("AWS_ACCESS_KEY_ID"),
-                "aws_secret_access_key": self._env_value("AWS_SECRET_ACCESS_KEY"),
-                "region_name": self.region,
-            }
-            token = self._env_value("AWS_SESSION_TOKEN")
-            if token:
-                session_kwargs["aws_session_token"] = token
+            session_kwargs: dict[str, Any] = {"region_name": self.region}
+            if self.has_bearer_token():
+                # botocore 只從行程的環境變數讀 Bedrock API 金鑰；env 是注入的對照表時補進去。
+                # 金鑰本身不印出、不寫進任何檔案。
+                if not os.environ.get(BEARER_TOKEN_ENV):
+                    os.environ[BEARER_TOKEN_ENV] = self._env_value(BEARER_TOKEN_ENV)
+            else:
+                session_kwargs["aws_access_key_id"] = self._env_value("AWS_ACCESS_KEY_ID")
+                session_kwargs["aws_secret_access_key"] = self._env_value("AWS_SECRET_ACCESS_KEY")
+                token = self._env_value("AWS_SESSION_TOKEN")
+                if token:
+                    session_kwargs["aws_session_token"] = token
             session = boto3.Session(**session_kwargs)
             client = session.client(
                 "bedrock-runtime",
